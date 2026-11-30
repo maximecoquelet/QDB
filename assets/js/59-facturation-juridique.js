@@ -27,7 +27,8 @@ const FJ = {
   colonneClient: false, /* script v55.9 passé : rattachement à la fiche client */
   colonneObjet: false,  /* v58.10 : objet de facture */
   colonnePointe: false, /* v58.18 : pointage de la facturation */
-  filtrePointe: "",     /* "" | "apointer" | "pointe" — onglet « Facturés » */
+  filtrePointe: "",
+  graphMesure: (()=>{ try{ return localStorage.getItem("serre:fj:graph-mesure")||"honoraires"; }catch(_){ return "honoraires"; } })(),     /* "" | "apointer" | "pointe" — onglet « Facturés » */
   moisRecap: "",        /* mois affiché dans « Récap. du mois » (aaaa-mm) */
   reglagesEnBase: false,
   reglages: { types: null, modeles: null, familles: null, etapes: null, options: null, pieces: null },  /* null = valeurs par défaut */
@@ -309,7 +310,7 @@ function fjTableauExercice(n){
   const parMois=mois.map(m=>{
     const du=lignes.filter(l=>String(l.mois_facturation).slice(0,7)===m), n1=precedentes.filter(l=>String(l.mois_facturation).slice(0,7)===`${+m.slice(0,4)-1}${m.slice(4)}`);
     const t=du.reduce((a,l)=>a+(+l.honoraires||0),0), j=du.filter(fjEstJlt).reduce((a,l)=>a+(+l.honoraires||0),0), p=n1.reduce((a,l)=>a+(+l.honoraires||0),0);
-    return {m,t,j,p};
+    return {m,t,j,p,nb:du.length,nbP:n1.length};   /* v58.20 : nombre d'opérations facturées */
   });
   const total=parMois.reduce((a,x)=>a+x.t,0);
   const types={}, familles={}, debours=Object.fromEntries(FJ_DEBOURS.map(([k])=>[k,0]));
@@ -319,7 +320,7 @@ function fjTableauExercice(n){
     const f=fjFamilleDe(l.type_operation); familles[f]=(familles[f]||0)+h;
     for(const [k] of FJ_DEBOURS) debours[k]+=+l[k]||0;
   }
-  return {parMois,total,types,familles,debours,nb:lignes.length};
+  return {parMois,total,types,familles,debours,nb:lignes.length,nbP:precedentes.length};
 }
 
 /* Missions juridiques exceptionnelles validées dans l'outil, pas encore suivies. */
@@ -626,15 +627,19 @@ function fjVueFactures(){
 /* v56 — Graphique : honoraires facturés par mois, exercice et N-1 côte à
    côte. Deux séries, couleurs validées (contraste et daltonisme) en mode
    clair et sombre ; le tableau sous le graphique en est la version texte. */
+/* v58.20 : deux mesures — honoraires (€) ou nombre d'opérations facturées. */
+const fjMesureGraph = () => FJ.graphMesure==="nombre" ? "nombre" : "honoraires";
 function fjGraphiqueMois(d, n){
+  const enNombre=fjMesureGraph()==="nombre";
+  d={...d,parMois:d.parMois.map(x=>enNombre?{...x,t:x.nb,p:x.nbP}:x)};
   const W=720, H=230, g=44, dr=12, haut=14, bas=34, pw=W-g-dr, ph=H-haut-bas;
-  const max=Math.max(1,...d.parMois.map(x=>Math.max(x.t,x.p)));
-  const pas=[1,2,2.5,5,10].map(k=>k*Math.pow(10,Math.floor(Math.log10(max/4)))).find(v=>max/v<=5)||max/4;
+  const max=Math.max(enNombre?4:1,...d.parMois.map(x=>Math.max(x.t,x.p)));
+  const pas=enNombre?Math.max(1,[1,2,5,10,20,50].find(v=>max/v<=5)||Math.ceil(max/5)):([1,2,2.5,5,10].map(k=>k*Math.pow(10,Math.floor(Math.log10(max/4)))).find(v=>max/v<=5)||max/4);
   const top=Math.ceil(max/pas)*pas, y=v=>haut+ph-(v/top)*ph, slot=pw/12, bw=Math.max(6,Math.min(18,(slot-10)/2));
   const barre=(x,v,cls)=>{ if(!v) return ""; const y0=y(v), h=haut+ph-y0, r=Math.min(4,h,bw/2);
     return `<path class="${cls}" d="M${x},${haut+ph}V${y0+r}Q${x},${y0} ${x+r},${y0}H${x+bw-r}Q${x+bw},${y0} ${x+bw},${y0+r}V${haut+ph}Z"/>`; };
-  const k=v=>v>=1000?`${Math.round(v/100)/10} k€`.replace(".",","):`${Math.round(v)} €`;
-  let svg=`<svg class="fj-graph" viewBox="0 0 ${W} ${H}" role="img" aria-label="Honoraires facturés par mois, exercice ${fjLibelleExercice(n)} et exercice précédent">`;
+  const k=v=>enNombre?String(Math.round(v)):(v>=1000?`${Math.round(v/100)/10} k€`.replace(".",","):`${Math.round(v)} €`);
+  let svg=`<svg class="fj-graph" viewBox="0 0 ${W} ${H}" role="img" aria-label="${enNombre?"Nombre d'opérations facturées":"Honoraires facturés"} par mois, exercice ${fjLibelleExercice(n)} et exercice précédent">`;
   for(let v=0; v<=top+1e-9; v+=pas){ svg+=`<line class="fj-graph-grille" x1="${g}" x2="${W-dr}" y1="${y(v)}" y2="${y(v)}"/><text class="fj-graph-axe" x="${g-6}" y="${y(v)+4}" text-anchor="end">${k(v)}</text>`; }
   d.parMois.forEach((x,i)=>{
     const cx=g+slot*i+slot/2, mois=new Date(x.m+"-01T00:00:00").toLocaleDateString("fr-FR",{month:"short"}).replace(".","");
@@ -643,8 +648,8 @@ function fjGraphiqueMois(d, n){
     svg+=`<rect class="fj-graph-zone" x="${g+slot*i}" y="${haut}" width="${slot}" height="${ph}" data-fj-graph="${i}"/>`;
   });
   svg+=`<line class="fj-graph-base" x1="${g}" x2="${W-dr}" y1="${haut+ph}" y2="${haut+ph}"/></svg>`;
-  return `<div class="fj-graph-cadre" data-fj-graph-donnees='${esc(JSON.stringify(d.parMois.map(x=>({m:x.m,t:x.t,p:x.p}))))}'>
-    <div class="fj-graph-legende"><span><i class="fj-graph-n"></i>Exercice ${esc(fjLibelleExercice(n))}</span><span><i class="fj-graph-n1"></i>Exercice ${esc(fjLibelleExercice(n-1))}</span></div>
+  return `<div class="fj-graph-cadre" data-fj-graph-nombre="${enNombre?1:0}" data-fj-graph-donnees='${esc(JSON.stringify(d.parMois.map(x=>({m:x.m,t:x.t,p:x.p}))))}'>
+    <div class="fj-graph-legende"><span class="vues-barre fj-graph-mesure" style="margin-right:auto"><button type="button" class="vue-onglet ${enNombre?"":"on"}" data-fj-graph-mesure="honoraires">Honoraires</button><button type="button" class="vue-onglet ${enNombre?"on":""}" data-fj-graph-mesure="nombre">Nombre d'opérations</button></span><span><i class="fj-graph-n"></i>Exercice ${esc(fjLibelleExercice(n))}</span><span><i class="fj-graph-n1"></i>Exercice ${esc(fjLibelleExercice(n-1))}</span></div>
     ${svg}<div class="fj-graph-bulle" hidden></div></div>`;
 }
 
@@ -660,17 +665,18 @@ function fjTableauDeBordHTML(){
   const totDeb=Object.values(d.debours).reduce((a,b)=>a+b,0);
   return `<div class="card"><div class="hd" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">Exercice
       <select data-fj-exercice style="width:auto;min-width:150px">${dispo.map(x=>`<option value="${x}" ${x===n?"selected":""}>${fjLibelleExercice(x)}</option>`).join("")}</select>
-      <span class="dim" style="font-weight:400">${d.nb} ligne(s) facturée(s) · ${eur0(d.total)} HT</span></div>
-    <div class="bd">${fjGraphiqueMois(d,n)}<div class="grid g2" style="align-items:start;gap:18px;margin-top:14px">
-      <div style="overflow-x:auto"><table class="synthese-table fj-stats"><thead><tr><th>Mois</th><th class="r">Honoraires</th><th class="r">Dont JLT</th><th class="r">%</th><th class="r">N-1</th><th class="r">Écart</th></tr></thead><tbody>
-        ${d.parMois.map(x=>`<tr><td>${esc(fjMoisLong(x.m))}</td><td class="r num">${x.t?eur0(x.t):`<span class="dim">—</span>`}</td><td class="r num">${x.j?eur0(x.j):`<span class="dim">—</span>`}</td><td class="r num">${x.t?pct(x.j,x.t):"—"}</td><td class="r num">${x.p?eur0(x.p):`<span class="dim">—</span>`}</td><td class="r num">${x.m>today().slice(0,7)?"":(x.t||x.p?ecart(x.t,x.p):"")}</td></tr>`).join("")}
-      </tbody><tfoot><tr class="total"><td><b>Total</b></td><td class="r num"><b>${eur0(d.total)}</b></td><td class="r num">${eur0(totJ)}</td><td class="r num">${pct(totJ,d.total)}</td><td class="r num">${eur0(totP)}</td><td class="r num">${ecart(d.total,totP)}</td></tr></tfoot></table>
-      <div class="hint">Lignes facturées uniquement, au mois de rattachement. N-1 : même mois de l'exercice précédent.</div></div>
+      <span class="dim" style="font-weight:400">${d.nb} opération(s) facturée(s) · ${eur0(d.total)} HT${d.nb?` · moyenne ${eur0(d.total/d.nb)} par opération`:""}</span></div>
+    <div class="bd">${fjGraphiqueMois(d,n)}<div style="overflow-x:auto;margin-top:14px"><table class="synthese-table fj-stats"><thead><tr><th>Mois</th><th class="r" title="Nombre d'opérations facturées">Opér.</th><th class="r" title="Opérations, même mois de l'exercice précédent">Opér. N-1</th><th class="r">Honoraires</th><th class="r">Dont JLT</th><th class="r">%</th><th class="r">N-1</th><th class="r">Écart</th></tr></thead><tbody>
+        ${d.parMois.map(x=>`<tr><td>${esc(fjMoisLong(x.m))}</td><td class="r num">${x.nb||`<span class="dim">—</span>`}</td><td class="r num">${x.nbP||`<span class="dim">—</span>`}</td><td class="r num">${x.t?eur0(x.t):`<span class="dim">—</span>`}</td><td class="r num">${x.j?eur0(x.j):`<span class="dim">—</span>`}</td><td class="r num">${x.t?pct(x.j,x.t):"—"}</td><td class="r num">${x.p?eur0(x.p):`<span class="dim">—</span>`}</td><td class="r num">${x.m>today().slice(0,7)?"":(x.t||x.p?ecart(x.t,x.p):"")}</td></tr>`).join("")}
+      </tbody><tfoot><tr class="total"><td><b>Total</b></td><td class="r num"><b>${d.nb}</b></td><td class="r num">${d.nbP}</td><td class="r num"><b>${eur0(d.total)}</b></td><td class="r num">${eur0(totJ)}</td><td class="r num">${pct(totJ,d.total)}</td><td class="r num">${eur0(totP)}</td><td class="r num">${ecart(d.total,totP)}</td></tr></tfoot></table>
+      <div class="hint">Lignes facturées uniquement, au mois de rattachement (une ligne = une opération). N-1 : même mois de l'exercice précédent.</div></div>
+      <div class="grid g2" style="align-items:start;gap:18px;margin-top:18px">
       <div>
         <table class="synthese-table"><thead><tr><th>Famille</th><th class="r">Honoraires</th><th class="r">%</th></tr></thead><tbody>
           ${fams.map(([f,h])=>`<tr><td>${esc(f)}</td><td class="r num">${h?eur0(h):`<span class="dim">—</span>`}</td><td class="r num">${pct(h,d.total)}</td></tr>`).join("")}
-        </tbody></table>
-        <table class="synthese-table" style="margin-top:14px"><thead><tr><th>Débours de l'exercice</th><th class="r">Montant</th></tr></thead><tbody>
+        </tbody></table></div>
+      <div>
+        <table class="synthese-table"><thead><tr><th>Débours de l'exercice</th><th class="r">Montant</th></tr></thead><tbody>
           ${FJ_DEBOURS.map(([k,lib])=>`<tr><td>${esc(lib)}</td><td class="r num">${d.debours[k]?eur(d.debours[k]):`<span class="dim">—</span>`}</td></tr>`).join("")}
         </tbody><tfoot><tr class="total"><td><b>Total</b></td><td class="r num"><b>${eur(totDeb)}</b></td></tr></tfoot></table>
         <details style="margin-top:12px"><summary style="cursor:pointer"><b>Par type d'opération</b> (${types.length})</summary>
@@ -1294,7 +1300,8 @@ function fjLier(){
     cadre.querySelectorAll("[data-fj-graph]").forEach(z=>{
       const montrer=()=>{ const x=data[+z.dataset.fjGraph]; if(!x) return;
         const ec=x.p?`${x.t>=x.p?"+":""}${Math.round((x.t-x.p)/x.p*100)} %`:"—";
-        bulle.innerHTML=`<b>${esc(fjMoisLong(x.m))}</b><div><i class="fj-graph-n"></i>Exercice : ${eur0(x.t)}</div><div><i class="fj-graph-n1"></i>N-1 : ${eur0(x.p)}</div><div class="dim">Écart : ${ec}</div>`;
+        const f=cadre.dataset.fjGraphNombre==="1"?(v=>`${v} opération${v>1?"s":""}`):eur0;
+        bulle.innerHTML=`<b>${esc(fjMoisLong(x.m))}</b><div><i class="fj-graph-n"></i>Exercice : ${f(x.t)}</div><div><i class="fj-graph-n1"></i>N-1 : ${f(x.p)}</div><div class="dim">Écart : ${ec}</div>`;
         bulle.hidden=false; const rc=cadre.getBoundingClientRect(), rz=z.getBoundingClientRect();
         let gx=rz.left-rc.left+rz.width/2-bulle.offsetWidth/2; gx=Math.max(0,Math.min(gx,rc.width-bulle.offsetWidth));
         bulle.style.left=gx+"px"; bulle.style.top="34px"; z.classList.add("survol"); };
@@ -1303,6 +1310,7 @@ function fjLier(){
       z.addEventListener("click",montrer);
     });
   });
+  un("[data-fj-graph-mesure]",b=>b.onclick=()=>{ FJ.graphMesure=b.dataset.fjGraphMesure; try{ localStorage.setItem("serre:fj:graph-mesure",FJ.graphMesure); }catch(_){} render(); });
   un("[data-fj-indicateurs]",d=>d.ontoggle=()=>{ try{ localStorage.setItem("serre:fj:indicateurs",d.open?"1":"0"); }catch(_){} });
   un("[data-fj-client]",b=>b.onclick=e=>{ e.stopPropagation(); st.clientViewId=b.dataset.fjClient; st.view="client1"; render(); });
   un("[data-fj-etape]",b=>b.onclick=()=>{ FJ.filtreEtape=b.dataset.fjEtape; render(); });
