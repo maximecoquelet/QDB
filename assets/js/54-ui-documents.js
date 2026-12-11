@@ -900,6 +900,13 @@ function LMVARS(d,m){
     "cabinet.region":c.region,"cabinet.signataire":c.signataire,"cabinet.qualite":c.qualite,
     "cabinet.rcp":c.rcp||"un assureur agréé","cabinet.penalites":c.penalites,"cabinet.recouvrement":nb(c.recouvrement),
     "cabinet.mediateur":c.mediateur,
+    /* v58.24 — entité émettrice du devis : SERRE ou JLT selon le dossier.
+       {{cabinet.*}} reste le cabinet principal (lettre de mission, CGV). */
+    ...(()=>{ const e=cabinetDe(d); return {
+      "emetteur.nom":e.nom||"","emetteur.forme":e.forme||"","emetteur.adresse":e.adresse||"",
+      "emetteur.cp":e.cp||"","emetteur.ville":e.ville||"","emetteur.siren":e.siren||"",
+      "emetteur.email":e.email||"","emetteur.tel":e.tel||"","emetteur.site":e.site||"",
+      "emetteur.signataire":e.signataire||"","emetteur.qualite":e.qualite||"" }; })(),
     "asset.expertise":EXPERTISE_VISUAL,
     "client.raison":d.client.raison,"client.forme":d.client.forme,"client.siren":d.client.siren,
     "client.adresse":d.client.adresse,"client.cp":d.client.cp,"client.ville":d.client.ville,
@@ -941,7 +948,7 @@ function LMVARS(d,m){
   Object.assign(v,missionPonctuelleVars(d,m));
   return v;
 }
-const VARS_LIST=["asset.expertise","cabinet.nom","cabinet.forme","cabinet.capital","cabinet.adresse","cabinet.cp","cabinet.ville","cabinet.siren","cabinet.rcs","cabinet.tva","cabinet.naf","cabinet.euid","cabinet.site","cabinet.email","cabinet.tel","cabinet.region","cabinet.signataire","cabinet.qualite","cabinet.rcp","cabinet.penalites","cabinet.recouvrement","cabinet.mediateur","client.raison","client.forme","client.siren","client.siret","client.code_ape","client.adresse","client.cp","client.ville","client.civilite","client.contact","client.fonction","client.email","client.tel","responsable.nom","responsable.email","devis.ref","devis.date","devis.date_creation","devis.date_modification","devis.echeance","devis.statut","lm.ref","lm.date","mission.modele","mission.nature","mission.norme","mission.intro","mission.cadre","mission.assurance","mission.limites","mission.execution","mission.referentiel","mission.justificatifs","mission.liste","honoraires.mensuel","honoraires.recurrent","honoraires.ponctuel","honoraires.ht","honoraires.ttc","honoraires.table","conditions.duree","conditions.debut","conditions.preavis","conditions.tacite","conditions.periodicite","conditions.reglement","conditions.indexation","conditions.revision","section.presentation","section.exceptionnelles","section.comptabilite","section.gestion","section.social","section.juridique","section.debours","section.modalites","rgpd.clause","annexe.obligations","rep.ca","rep.effectif","rep.cloture",
+const VARS_LIST=["asset.expertise","emetteur.nom","emetteur.ville","emetteur.adresse","emetteur.siren","emetteur.signataire","emetteur.email","emetteur.tel","cabinet.nom","cabinet.forme","cabinet.capital","cabinet.adresse","cabinet.cp","cabinet.ville","cabinet.siren","cabinet.rcs","cabinet.tva","cabinet.naf","cabinet.euid","cabinet.site","cabinet.email","cabinet.tel","cabinet.region","cabinet.signataire","cabinet.qualite","cabinet.rcp","cabinet.penalites","cabinet.recouvrement","cabinet.mediateur","client.raison","client.forme","client.siren","client.siret","client.code_ape","client.adresse","client.cp","client.ville","client.civilite","client.contact","client.fonction","client.email","client.tel","responsable.nom","responsable.email","devis.ref","devis.date","devis.date_creation","devis.date_modification","devis.echeance","devis.statut","lm.ref","lm.date","mission.modele","mission.nature","mission.norme","mission.intro","mission.cadre","mission.assurance","mission.limites","mission.execution","mission.referentiel","mission.justificatifs","mission.liste","honoraires.mensuel","honoraires.recurrent","honoraires.ponctuel","honoraires.ht","honoraires.ttc","honoraires.table","conditions.duree","conditions.debut","conditions.preavis","conditions.tacite","conditions.periodicite","conditions.reglement","conditions.indexation","conditions.revision","section.presentation","section.exceptionnelles","section.comptabilite","section.gestion","section.social","section.juridique","section.debours","section.modalites","rgpd.clause","annexe.obligations","rep.ca","rep.effectif","rep.cloture",
 /* v47 — missions ponctuelles (prévisionnel NP 3400, évaluation, situation) */
 "mission.signataire","mission.planning","mission.documents","mission.delai","mission.fin","mission.annexe2","mission.identification","mission.complementaires","honoraires.clause",
 "previ.objet","previ.rapport","previ.periode","previ.contexte","previ.destinataires","previ.hypotheses",
@@ -951,7 +958,7 @@ const VARS_LIST=["asset.expertise","cabinet.nom","cabinet.forme","cabinet.capita
 "section.entite_previ","section.projet_previ","section.entite_eval","section.projet_eval","section.entite_situ","section.perimetre_situ","section.entite_carbone","section.perimetre_carbone"];
 
 function variableLibraryHTML(action){
-  const groups=[["Cabinet","cabinet."],["Client","client."],["Responsable","responsable."],["Devis","devis."],["Mission","mission."],["Honoraires","honoraires."],["Conditions","conditions."],["Prévisionnel (NP 3400)","previ."],["Évaluation","eval."],["Situation intermédiaire","situ."],["Empreinte carbone","carbone."],["Sections","section."],["Réponses","rep."],["Autres","asset."]];
+  const groups=[["Entité émettrice du devis (SERRE ou JLT)","emetteur."],["Cabinet","cabinet."],["Client","client."],["Responsable","responsable."],["Devis","devis."],["Mission","mission."],["Honoraires","honoraires."],["Conditions","conditions."],["Prévisionnel (NP 3400)","previ."],["Évaluation","eval."],["Situation intermédiaire","situ."],["Empreinte carbone","carbone."],["Sections","section."],["Réponses","rep."],["Autres","asset."]];
   return groups.map(([label,prefix])=>{const a=VARS_LIST.filter(v=>v.startsWith(prefix));return a.length?`<div class="var-group"><span class="label">${label}</span>${a.map(v=>`<button data-act="${action}" data-v="${v}">{{${v}}}</button>`).join("")}</div>`:"";}).join("");
 }
 
