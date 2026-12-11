@@ -30,6 +30,7 @@ function docParamsHTML(d){
     ${ponctuel?`<div class="notice" style="margin-top:10px"><b>Rédaction pilotée par le questionnaire</b><br>Les zones à compléter de la trame OEC (période, destinataires, planning, documents attendus, honoraires, obligations d'identification) et ses options de rédaction sont renseignées dans la section « Lettre de mission » de l'onglet <b>Questionnaire et prix</b>.</div>`:""}
   </div></div>`:""}
   <div class="card" style="margin-bottom:13px"><div class="hd">${avecLm?(ponctuel?"Validité de la proposition":"Durée et validité"):"Paramètres du devis"} ${helpTip("Ces paramètres alimentent le devis et, lorsqu'une lettre est rattachée, les clauses contractuelles correspondantes.")}</div><div class="bd grid g2">${inp(d,"dateDevis","Date du devis",{type:"date"})}${inp(d,"validite","Validité (jours)",{type:"number"})}${avecLm?inp(d,"dateLm","Date de la lettre de mission",{type:"date",hint:`Laissez vide pour reprendre la date du devis. ${isDevisLocked(d)?"<b>Ce champ reste modifiable après l'envoi</b> : la lettre est signée à une date que l'on ne connaît pas au moment du devis.":"La lettre est souvent signée plus tard que le devis."}`}):""}${avecLm&&!ponctuel?`${inp(d,"debut","Premier exercice couvert — début",{type:"date"})}${inp(d,"duree","Durée initiale (mois)",{type:"number"})}${inp(d,"preavis","Préavis de résiliation (mois)",{type:"number"})}<label class="chk"><input type="checkbox" data-d="tacite" ${d.tacite?"checked":""}><span><b>Tacite reconduction annuelle</b></span></label>`:""}</div>${ponctuel?`<div class="bd"><div class="hint">Mission ponctuelle : ni durée d'exercice, ni préavis, ni tacite reconduction. Le délai de réalisation et le terme de la mission se renseignent au questionnaire.</div></div>`:""}</div>
+  ${emetteurDossierHTML(d)}
   ${conditionsFinancieresDossierHTML(d)}
   ${avecLm?`<div class="card" style="margin-bottom:13px"><div class="hd">Politique documentaire optionnelle</div><div class="bd">
     <label class="chk"><input type="checkbox" data-d="justifSeuilEnabled" data-re="1" ${d.justifSeuilEnabled?"checked":""}><span><b>Insérer une clause relative aux petits justificatifs manquants</b><div class="hint">Option contractuelle du cabinet — elle n'est pas une exigence de la NP 2300/2400.</div></span></label>
@@ -37,6 +38,36 @@ function docParamsHTML(d){
   </div></div>`:""}
   `;
 }
+/* v53.16 — qui émet ce devis.
+   La carte n’apparaît que si le modèle ouvre le choix. Elle montre
+   l’identité retenue telle qu’elle sortira sur le document, pour qu’on
+   n’ait pas à ouvrir l’aperçu pour vérifier. */
+function emetteurDossierHTML(d){
+  const m=modOf(d);
+  const choisi=emetteurDe(d);
+  if(!modeleOuvreEmetteur(m)) return choisi==="entite2"
+    ? `<div class="card" style="margin-bottom:13px"><div class="hd">Entité émettrice</div><div class="bd">
+        <div class="notice ocre"><b>${esc(entiteSecondaire().nom||"Seconde entité")}</b><br>Ce dossier a été émis par la seconde entité, mais son modèle n’ouvre plus ce choix. L’identité du devis reste celle retenue à l’émission.</div></div></div>`
+    : "";
+  const e2=entiteSecondaire(), c=cabinetDe(d), verrou=isDevisLocked(d);
+  const option=(cle,nom,actif)=>`<button type="button" class="${actif?"on":""}" data-act="emetteurPick" data-e="${cle}" ${verrou?"disabled":""}>${esc(nom)}</button>`;
+  const manque=["nom","siren","adresse","cp","ville"].filter(k=>!String(c[k]||"").trim());
+  return `<div class="card" style="margin-bottom:13px"><div class="hd">Entité émettrice du devis ${helpTip("L’en-tête, le lieu de signature et les mentions légales du devis sont ceux de l’entité retenue. La lettre de mission, lorsqu’il y en a une, reste émise par le cabinet principal.")}</div><div class="bd">
+    <div class="seg-control" role="group" aria-label="Entité émettrice">
+      ${option("principal",st.cab.nom||"Cabinet",choisi==="principal")}
+      ${option("entite2",e2.nom||"Seconde entité",choisi==="entite2")}
+    </div>
+    <div class="fiche" style="margin-top:10px">
+      <div><b>En-tête</b> : ${esc(c.nom||"—")}</div>
+      <div><b>Siège</b> : ${esc([c.adresse,[c.cp,c.ville].filter(Boolean).join(" ")].filter(Boolean).join(", ")||"—")}</div>
+      <div><b>SIREN</b> : ${esc(c.siren||"—")}${c.rcs?` · ${esc(c.rcs)}`:""}</div>
+    </div>
+    ${manque.length?`<div class="notice rouge" style="margin-top:9px"><b>Identité incomplète</b><br>Champs vides : ${esc(manque.join(", "))}. Complétez-les dans Administration › Identité du cabinet avant d’émettre.</div>`:""}
+    ${choisi==="entite2"?`<div class="hint" style="margin-top:8px">Référence attribuée dans la série <b>${esc(e2.prefixeRef||"JLT")}-DEV</b>. Ce dossier n’entre pas dans le chiffre d’affaires du cabinet.</div>`:""}
+    ${verrou?`<div class="hint" style="margin-top:8px">Dossier signé : l’émetteur n’est plus modifiable.</div>`:""}
+  </div></div>`;
+}
+
 /* v53.14 — dérogation du dossier au cadre « Conditions financières ».
    Tant que la case est décochée, le devis suit le modèle du cabinet et
    bénéficie de ses mises à jour. La cocher fige une copie propre au
@@ -194,8 +225,10 @@ function tabDoc(d,m){
   <div id="apercu">${st.docType==="devis"?devisHTML(d,m):lmHTML(d,m)}</div>`;
 }
 
-function enTete(d){
-  const c=st.cab;
+/* v53.16 : `c` est l’identité à imprimer. Le devis prend celle de
+   l’émetteur retenu au dossier ; la lettre de mission reste émise par le
+   cabinet principal et la lui passe explicitement. */
+function enTete(d,c=cabinetDe(d)){
   /* En-tête : identité + coordonnées utiles uniquement.
      Les mentions légales (forme, capital, SIREN, RCS, TVA, EUID) figurent
      exclusivement dans le pied de document — voir pied(). */
@@ -205,11 +238,11 @@ function enTete(d){
     c.site?esc(c.site.replace(/^https?:\/\//,"").replace(/\/$/,"")):""
   ].filter(Boolean);
   return `<header class="doc-header">
-    <div class="doc-brand"><div class="doc-brand-name">${esc(c.nom||"[Cabinet]")}</div><div class="doc-brand-tag">${esc(brandData().documentTagline)}</div></div>
+    <div class="doc-brand"><div class="doc-brand-name">${esc(c.nom||"[Cabinet]")}</div><div class="doc-brand-tag">${esc(c===st.cab?brandData().documentTagline:taglineDe(d))}</div></div>
     <div class="doc-head-contact">${contact.join("<br>")}</div>
   </header>`;
 }
-function clientCardHTML(d, dateDoc){
+function clientCardHTML(d, dateDoc, c=cabinetDe(d)){
   /* Disposition de lettre : lieu et date à gauche, destinataire à droite,
      dans la zone d'adresse d'une enveloppe à fenêtre. */
   const parts=[];
@@ -217,7 +250,7 @@ function clientCardHTML(d, dateDoc){
   if(d.client.adresse) parts.push(esc(d.client.adresse));
   if(d.client.cp||d.client.ville) parts.push(`${esc(d.client.cp)} ${esc(d.client.ville)}`.trim());
   if(d.client.siren) parts.push(`SIREN ${esc(d.client.siren)}`);
-  const lieu=st.cab.ville?esc(st.cab.ville):"";
+  const lieu=c.ville?esc(c.ville):"";
   const dt=dateFR(dateDoc||d.dateDevis);
   const pd=dt?`${lieu?lieu+", le ":"Le "}${dt}`:"";
   return `<div class="doc-address">
@@ -225,8 +258,7 @@ function clientCardHTML(d, dateDoc){
     <div class="doc-recipient"><span class="label">Destinataire</span><strong>${esc(d.client.raison||"[Client]")}</strong>${parts.join("<br>")}</div>
   </div>`;
 }
-function pied(){
-  const c=st.cab;
+function pied(d,c=cabinetDe(d)){
   return `<footer class="pied"><b>${esc(c.nom||"[Cabinet]")}</b> · Société d'expertise comptable inscrite au tableau de l'Ordre des experts-comptables${c.region?` · ${esc(c.region)}`:""}${c.ordre?` · ${esc(c.ordre)}`:""}<br>
     ${esc(c.adresse)} · ${esc(c.cp)} ${esc(c.ville)} · ${esc(c.forme)}${c.capital?` · Capital ${esc(c.capital)} €`:""} · SIREN ${esc(c.siren||"—")}${c.rcs?` · ${esc(c.rcs)}`:""}${c.naf?` · NAF ${esc(c.naf)}`:""}${c.tva?` · TVA ${esc(c.tva)}`:""}${c.euid?` · EUID ${esc(c.euid)}`:""}${c.site?` · ${esc(c.site.replace(/^https?:\/\//,""))}`:""}</footer>`;
 }
@@ -430,7 +462,7 @@ function devisHTML(d,m){
       mention:"Date, mention « Bon pour accord » et signature",
       ancre:true
     })])}
-    ${pied()}</div>`;
+    ${pied(d)}</div>`;
 }
 function repLu(d,it){
   const a=d.rep[it.id];
@@ -1027,12 +1059,12 @@ function lmHTML(d,m){
   if(!(totaux(d,m).debLignes||[]).some(x=>String(x.label||"").trim()||(+x.montant||0))) skip.add("debours");
   const articles=L.articles.filter(a=>a.actif!==false&&!/^cg\d+$/i.test(a.id||"")&&!skip.has(a.id));
   const conclusion=L.articles.find(a=>a.id==="conclusion"&&a.actif!==false);
-  return `<div class="doc lm-doc">${enTete(d)}
+  return `<div class="doc lm-doc">${enTete(d,st.cab)}
     <section class="doc-hero">
       <div class="doc-kicker">Contrat écrit · Article 151 du code de déontologie</div>
       <div class="doc-title-row"><h1>${esc(intituleLettre(d))}</h1><div class="doc-ref-box"><span>Référence</span><strong>${esc(d.refLm||"À valider")}</strong>${numeroVersion(d)>1?`<span class="doc-version">Version ${numeroVersion(d)}</span>`:""}</div></div>
     </section>
-    ${clientCardHTML(d, dateLettre(d))}
+    ${clientCardHTML(d, dateLettre(d), st.cab)}
     <div class="lm-intro">${bloc2html(L.intro,v)}</div>
     <div class="lm-summary">
       <div><span>Nature de la mission</span><b>${esc(natureOf(d).t)}<small>Référentiel : ${esc(d.referentiel||REFERENTIEL_DEFAULT)}</small></b></div>
@@ -1057,7 +1089,7 @@ function lmHTML(d,m){
       </div>
     </section>
     ${lmContractAnnexesHTML(L,v,{withObligations:avecObligations,cgFirst:ponctuelle})}
-    ${pied()}</div>`;
+    ${pied(d,st.cab)}</div>`;
 }
 function tabHonoraires(d,m){
   const h=honorairesParCategorie(d,m), t=h.t, names={"Comptabilité":"Honoraires comptables","Social":"Honoraires sociaux","Juridique":"Honoraires juridiques","Gestion":"Honoraires de gestion"}, cats=HONOR_CATS.filter(cat=>h.cats[cat].recAn||h.cats[cat].pon);

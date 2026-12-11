@@ -123,6 +123,66 @@ async function accesAppelFonction(corps,titreSucces){
     toast("Opération impossible : "+(e?.message||e),true);
   }
 }
+/* =====================================================================
+   v53.16 — ATTRIBUTION DES RÉFÉRENCES, AVEC OU SANS SÉRIE PROPRE
+   ---------------------------------------------------------------------
+   `prefixe` vide : comportement d’origine, compteur partagé `next_references`.
+   `prefixe` renseigné (seconde entité émettrice) : on demande d’abord
+   `next_references_serie`, qui tient un compteur par série. Tant que le
+   script SQL n’a pas été passé, cette fonction n’existe pas : on reprend
+   alors un rang du compteur partagé et on le préfixe. La série comporte
+   des trous, mais jamais de doublon — c’est la seule chose qui compte
+   pour une référence opposable, et l’émission n’est pas bloquée.
+
+   Renvoie {devis, lm} ou null ; en cas d’échec, le message est déjà posé. */
+async function attribuerReferences(prefixe,avecLm){
+  const y=new Date().getFullYear();
+  const p=prefixe?`${prefixe}-`:"";
+  const prefixer=x=>!x?null:{devis:`${p}${x.devis_ref}`, lm:x.lm_ref?`${p}${x.lm_ref}`:null};
+  const partage=async()=>{
+    const {data,error}=await SB.rpc("next_references",{p_year:y});
+    if(error) throw error;
+    const x=Array.isArray(data)?data[0]:data;
+    if(!x?.devis_ref) throw new Error("référence non retournée");
+    return x;
+  };
+  if(SB && SB_USER){
+    if(prefixe){
+      try{
+        const {data,error}=await SB.rpc("next_references_serie",{p_year:y,p_serie:prefixe});
+        if(error) throw error;
+        const x=Array.isArray(data)?data[0]:data;
+        if(x?.devis_ref) return {devis:x.devis_ref,lm:x.lm_ref||null};
+      }catch(e){ /* série non installée : repli ci-dessous */ }
+    }
+    try{
+      const refs=prefixe?prefixer(await partage()):(x=>({devis:x.devis_ref,lm:x.lm_ref||null}))(await partage());
+      if(prefixe) toast(`Série ${prefixe} absente de la base : la référence reprend le compteur partagé, sans doublon possible. Faites exécuter v53-series-emetteur.sql pour lui donner sa propre numérotation.`);
+      if(refs && (!avecLm || refs.lm)) return refs;
+      throw new Error("référence non retournée");
+    }catch(e){
+      /* v49.1 : message actionnable. La cause la plus fréquente est
+         l’absence de la fonction `next_references` dans le projet
+         Supabase — script supabase/sql/v49-numerotation.sql. On ne bascule
+         pas sur la numérotation locale : deux postes attribueraient la
+         même référence. */
+      const absente=/function|not exist|introuvable|404|schema cache/i.test(e.message||"");
+      toast(absente
+        ? "Numérotation partagée absente de la base : faites exécuter le script v49-numerotation.sql par l'administrateur."
+        : "Numérotation partagée indisponible : "+(e.message||e), true);
+      return null;
+    }
+  }
+  if(st.ys.proxy){
+    try{
+      const r=await proxyFetch(st.ys.proxy.replace(/\/$/,"")+"/api/references",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({year:y})});
+      const j=await r.json().catch(()=>({}));
+      if(r.ok&&j.devis&&(!avecLm||j.lm)) return prefixe?{devis:`${p}${j.devis}`,lm:j.lm?`${p}${j.lm}`:null}:j;
+    }catch(e){}
+  }
+  return refsLocales(prefixe);
+}
+
 const ACTS = {
   /* questionnaire */
   off(el){ const d=curDev(); if(el.checked) delete d.off[el.dataset.i]; else d.off[el.dataset.i]=true; logAudit(d,el.checked?"Prestation réintégrée":"Prestation masquée",findItem(el.dataset.i)?.label||""); saveDev(); render(); },
@@ -511,31 +571,11 @@ const ACTS = {
   async valide(){ const d=curDev(), avecLm=hasLettreMission(d);
     if(!d.client.raison){ toast("Renseignez la dénomination du client.",true); return; }
     if(!d.ref || (avecLm&&!d.refLm)){
-      let refs=null;
-      if(SB && SB_USER){
-        try{
-          const {data,error}=await SB.rpc("next_references",{p_year:new Date().getFullYear()});
-          if(error) throw error;
-          const x=Array.isArray(data)?data[0]:data;
-          if(x?.devis_ref&&(!avecLm||x?.lm_ref)) refs={devis:x.devis_ref,lm:x.lm_ref||null};
-          else throw new Error("référence non retournée");
-        }catch(e){
-          /* v49.1 : message actionnable. La cause la plus fréquente est
-             l'absence de la fonction `next_references` dans le projet
-             Supabase — script supabase/sql/v49-numerotation.sql. On ne
-             bascule pas sur la numérotation locale : deux postes
-             attribueraient la même référence. */
-          const absente=/function|not exist|introuvable|404|schema cache/i.test(e.message||"");
-          toast(absente
-            ? "Numérotation partagée absente de la base : faites exécuter le script v49-numerotation.sql par l'administrateur."
-            : "Numérotation partagée indisponible : "+e.message, true);
-          return;
-        }
-      } else if(st.ys.proxy){
-        try{ const r=await proxyFetch(st.ys.proxy.replace(/\/$/,"")+"/api/references",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({year:new Date().getFullYear()})});
-          const j=await r.json().catch(()=>({})); if(r.ok&&j.devis&&(!avecLm||j.lm)) refs=j; }catch(e){}
-      }
-      refs=refs||refsLocales();
+      const prefixe=devisEmisParEntite2(d)
+        ? (String(entiteSecondaire().prefixeRef||"JLT").trim()||"JLT")
+        : "";
+      const refs=await attribuerReferences(prefixe,avecLm);
+      if(!refs) return;
       if(!d.ref) d.ref=refs.devis;
       if(avecLm && !d.refLm) d.refLm=refs.lm;
     }
@@ -987,6 +1027,12 @@ const ACTS = {
     saveMod(); if(k==="titre"||k==="lmId"||k==="per") render(); },
   /* v47 : changement de la lettre visée par une règle de rattachement
      conditionnel. La condition elle-même reste définie par le modèle. */
+  /* v53.16 — ouvre (ou ferme) le choix de l’entité émettrice sur ce modèle.
+     Fermer le choix ne touche pas aux dossiers qui l’ont déjà exercé. */
+  modEmetteur(el){ const m=curMod(); if(!m) return;
+    if(el.checked) m.emetteurChoix=true; else delete m.emetteurChoix;
+    logAudit(m,"Choix de l’entité émettrice",el.checked?"ouvert":"fermé");
+    saveMod(); render(); },
   modLmRule(el){ const m=curMod(), i=+el.dataset.i; const r=(m.lmRules||[])[i]; if(!r) return;
     r.lmId=el.value||null;
     logAudit(m,"Lettre de mission conditionnelle modifiée",`Règle ${r.cle}`);
@@ -1032,6 +1078,23 @@ const ACTS = {
   /* v53.14 — dérogation du dossier aux conditions financières du cabinet.
      Cocher recopie le modèle en vigueur pour servir de point de départ ;
      décocher supprime la copie et rend le dossier au modèle. */
+  /* v53.16 — bascule de l’entité émettrice du devis.
+     Changer d’émetteur après qu’une référence a été attribuée laisserait
+     un devis JLT numéroté dans la série du cabinet : on la retire pour
+     qu’elle soit reprise dans la bonne série. */
+  async emetteurPick(el){
+    const d=curDev(); if(!d) return;
+    if(isDevisLocked(d)){ render(); proposerDeblocage(); return; }
+    const cle=el.dataset.e==="entite2"?"entite2":"principal";
+    if(emetteurDe(d)===cle) return;
+    if(d.ref && !await askConfirm("Changer l’entité émettrice",
+        `La référence ${d.ref} appartient à la série de l’émetteur actuel.\n\nElle sera retirée et une nouvelle référence devra être attribuée dans la série de la nouvelle entité. Le numéro libéré n’est pas réutilisé.`,
+        {confirmLabel:"Changer d’émetteur"})) return;
+    if(cle==="entite2") d.emetteur="entite2"; else delete d.emetteur;
+    if(d.ref){ logAudit(d,"Référence retirée",`${d.ref} — changement d’émetteur`); d.ref=""; d.refLm=""; if(d.statut==="genere") d.statut="brouillon"; }
+    logAudit(d,"Entité émettrice",cle==="entite2"?(entiteSecondaire().nom||"seconde entité"):(st.cab.nom||"cabinet"));
+    saveDev(); render();
+  },
   cfDeroger(el){
     const d=curDev(); if(!d) return;
     if(isDevisLocked(d)){ render(); proposerDeblocage(); return; }

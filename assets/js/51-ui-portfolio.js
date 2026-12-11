@@ -115,7 +115,7 @@ function dashboardRows(rows,type){
     const arch=isArchivedDevis(d), c=clientMasterOf(d), color=dashboardColorType(d,m), label=missionRowLabel(d,m);
     return `<tr class="mission-${color}" data-row-open="${d.id}" title="Cliquer pour ouvrir le dossier">`
       +`<td class="bulk-check"><input type="checkbox" data-act="bulkToggle" data-id="${d.id}" ${st.bulkIds.includes(d.id)?"checked":""}></td>`
-      +`<td><b>${esc(d.client.raison||"— sans nom —")}</b>${arch?` <span class="tag gris">${d.sansSuite&&!c?.archive?"Sans suite · archivé":"Archivé"}</span>`:""}`
+      +`<td><b>${esc(d.client.raison||"— sans nom —")}</b>${arch?` <span class="tag gris">${d.sansSuite&&!c?.archive?"Sans suite · archivé":"Archivé"}</span>`:""}${devisEmisParEntite2(d)?` <span class="tag ocre" title="Émis par la seconde entité : hors chiffre d’affaires du cabinet">${esc(entiteSecondaire().nom||"Autre entité")}</span>`:""}`
         +(intitulePersonnalise(d)?`<div style="font-size:12px;font-weight:600">${esc(intituleDevis(d))}</div>`:"")
         +`<div class="dim">${esc(d.client.forme)} ${esc(d.client.ville||"")}</div>`
         +`<div class="dim">Début mission : ${d.debut?dateFR(d.debut):"à renseigner"}</div>`
@@ -304,6 +304,11 @@ const CA_CATS_VISIBLES=["Comptabilité","Juridique","Social"];
    un dossier classé ou dont la lettre est signée l'a forcément franchie. */
 function caRetenu(d){
   if(!d || isArchivedDevis(d)) return false;
+  /* v53.16 : un devis émis par la seconde entité est facturé par elle.
+     Il n’entre donc pas dans le chiffre d’affaires du cabinet — ni dans
+     les totaux, ni dans le détail par domaine, ni dans la liste, ni dans
+     l’export. */
+  if(devisEmisParEntite2(d)) return false;
   if(["refuse","expire","sans_suite"].includes(workflowStatut(d))) return false;
   return !!(manualSignState(d.manualSign).quoteSigned || d.sign?.statut==="done");
 }
@@ -466,7 +471,7 @@ VIEWS.ca=()=>{
           <tbody>${visibles.map(rang).join("")}</tbody>
           <tfoot><tr class="total"><td><b>Total</b></td><td class="r num money-strong"><b>${eur0(r.totRec)}</b></td><td class="r num money-strong"><b>${eur0(r.totPon)}</b></td><td class="r num money-strong"><b>${eur0(r.total)}</b></td></tr></tfoot>
         </table>
-        <div class="hint" style="margin-top:11px">Le récurrent est une base installée : il couvre toutes les missions signées encore actives, quelle que soit leur année de signature. Une mission terminée n'en sort qu'en archivant la fiche client — l'archivage ne se fait pas mission par mission. Le ponctuel, lui, ne retient que ce qui a été signé en ${annee}. Montants hors taxes, débours exclus.${r.fraisTotal?` <b>${eur0(r.fraisTotal)}</b> de frais et débours ont été retirés au titre du retraitement déclaré dossier par dossier : les devis signés, eux, restent inchangés.`:""}</div>
+        <div class="hint" style="margin-top:11px">Le récurrent est une base installée : il couvre toutes les missions signées encore actives, quelle que soit leur année de signature. Une mission terminée n'en sort qu'en archivant la fiche client — l'archivage ne se fait pas mission par mission. Le ponctuel, lui, ne retient que ce qui a été signé en ${annee}. Montants hors taxes, débours exclus.${(st.devis||[]).some(x=>devisEmisParEntite2(x))?` Les devis émis par <b>${esc(entiteSecondaire().nom||"la seconde entité")}</b> sont facturés par elle : ils n’entrent pas dans ce tableau.`:""}${r.fraisTotal?` <b>${eur0(r.fraisTotal)}</b> de frais et débours ont été retirés au titre du retraitement déclaré dossier par dossier : les devis signés, eux, restent inchangés.`:""}</div>
       </div>
     </div>
     <details class="card ca-detail" ${st.caListeOuverte?"open":""} data-ca-liste><summary class="hd">Détail par dossier <span class="tag gris">${r.lignes.length}</span></summary><div class="bd">

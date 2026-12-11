@@ -709,6 +709,14 @@ function bind(){
     el.onblur=()=>{ sync(); clearTimeout(timer); const m=curMod(); if(m) logAudit(m,"Texte du modèle modifié",findItem(st.itemId)?.label||""); saveMod(); };
   });
   document.querySelectorAll("[data-c]").forEach(el=>el.onchange=()=>{ if(!canRole("admin")){toast("Action réservée à l’administrateur.",true);render();return;} st.cab[el.dataset.c]=el.type==="number"?+el.value:el.value; saveCab(); });
+  /* v53.16 — champs de la seconde entité émettrice. */
+  document.querySelectorAll("[data-c2]").forEach(el=>el.onchange=()=>{
+    if(!canRole("admin")){toast("Action réservée à l’administrateur.",true);render();return;}
+    const k=el.dataset.c2;
+    st.cab.entite2={...entiteSecondaire(), [k]: el.type==="checkbox"?el.checked:el.value};
+    auditGlobal("Seconde entité émettrice modifiée",k,"cabinet","");
+    saveCab(); if(k==="actif") render();
+  });
   document.querySelectorAll("[data-y]").forEach(el=>el.onchange=()=>{ if(!canRole("admin")){toast("Action réservée à l’administrateur.",true);render();return;} st.ys[el.dataset.y]=el.value; auditGlobal("Paramètre Yousign modifié",el.dataset.y,"yousign",""); S.set(K.ys,JSON.stringify(st.ys),true); });
   document.querySelectorAll("[data-d]").forEach(el=>{
     const commitField=async()=>{

@@ -19,6 +19,70 @@ const CAB_DEF = {
   ].join("\n"),
   ecartMax:10
 };
+
+/* =====================================================================
+   v53.16 — UNE SECONDE ENTITÉ ÉMETTRICE
+   ---------------------------------------------------------------------
+   Certaines missions ponctuelles sont facturées par une autre structure
+   que celle qui tient l’application. Le devis doit alors porter l’identité
+   de cette structure : en-tête, lieu de signature et mentions légales du
+   pied de page.
+
+   Deux règles tiennent tout le mécanisme :
+     · les CHAMPS D’IDENTITÉ ne retombent jamais sur le cabinet principal.
+       Un devis émis par la seconde entité et portant le SIREN de la
+       première serait un faux : si le champ est vide, il reste vide.
+     · les CHAMPS DE POLITIQUE COMMERCIALE (pénalités, recouvrement,
+       conditions financières, écart toléré…) sont au contraire repris du
+       cabinet principal : ce sont des règles de maison, pas une identité.
+   ===================================================================== */
+const ENTITE_CHAMPS_IDENTITE = ["nom","forme","capital","siren","rcs","tva","euid","naf","gestion",
+  "adresse","cp","ville","tel","email","site","activite","cloture","president","region","ordre","rcp",
+  "signataire","qualite","sourceLegale","dateKbis"];
+/* La signature sous le nom (« Expertise comptable · Conseil ») appartient à
+   la charte du produit. Une seconde entité peut avoir la sienne ; vide, elle
+   reprend celle du cabinet. */
+const taglineDe = d => String((emetteurDe(d)==="entite2" ? entiteSecondaire().tagline : "")||"").trim() || brandData().documentTagline;
+
+/* Identité reprise de l’extrait Kbis du 7 décembre 2026 (greffe de
+   Bayonne, n° de gestion 2004B00555). Les champs que le Kbis ne porte pas
+   — inscription à l’Ordre, RCP, téléphone, courriel, site, signataire,
+   TVA intracommunautaire — restent vides : ils sont à renseigner en
+   administration, et rien ne les invente. */
+const ENTITE_SECONDAIRE_DEF = {
+  actif:false, cle:"jlt",
+  nom:"JLT", forme:"Société par actions simplifiée (SAS)", capital:"200 000",
+  siren:"477994966", rcs:"477 994 966 R.C.S. Bayonne", tva:"", euid:"FR6401.477994966", naf:"",
+  gestion:"2004B00555", adresse:"1 Avenue Marie et Pierre Elhorga", cp:"64600", ville:"Anglet",
+  tel:"", email:"", site:"",
+  activite:"Cabinet d'expertise comptable et la formation de tiers en matière de comptabilité.",
+  cloture:"30 juin", president:"LA GABINIERE — SARL à associé unique, RCS Romans 932 652 175",
+  region:"", ordre:"", rcp:"", signataire:"", qualite:"Expert-comptable",
+  sourceLegale:"Extrait Kbis à jour au 7 décembre 2026", dateKbis:"2026-12-07",
+  prefixeRef:"JLT", tagline:""
+};
+function entiteSecondaire(){
+  return {...ENTITE_SECONDAIRE_DEF, ...(st.cab?.entite2||{})};
+}
+const entiteSecondaireActive = () => !!entiteSecondaire().actif;
+/* Le dossier retient la clé de l’émetteur ; tout le reste en découle.
+   Désactiver la seconde entité ferme le choix pour les dossiers à venir,
+   mais ne réécrit pas ceux qui l’ont déjà retenue : un devis déjà émis ne
+   doit pas changer d’émetteur dans le dos de son auteur. */
+function emetteurDe(d){
+  return (d && d.emetteur==="entite2") ? "entite2" : "principal";
+}
+const devisEmisParEntite2 = d => emetteurDe(d)==="entite2";
+/* Identité à faire figurer sur les documents de ce dossier. */
+function cabinetDe(d){
+  if(emetteurDe(d)!=="entite2") return st.cab;
+  const e=entiteSecondaire(), out={...st.cab};
+  for(const k of ENTITE_CHAMPS_IDENTITE) out[k]=e[k]??"";
+  return out;
+}
+/* Un modèle n’ouvre le choix de l’émetteur que s’il le déclare. */
+const modeleOuvreEmetteur = m => !!(m && m.emetteurChoix) && entiteSecondaireActive();
+
 const DEFAULT_RENDER_PROXY = "https://serre-yousign-server.onrender.com";
 const SETTINGS_DEFAULT = {
   missionTraditional:"#F2F7EE", missionPunctual:"#EEF4FF", missionLegal:"#F5EEFF",
@@ -1208,11 +1272,15 @@ function blocagesSignature(d){
   for(const x of controleConformite(d)) b.push(x);
   return b;
 }
-function refsLocales(){
+/* v53.16 : `prefixe` isole la série d’une seconde entité émettrice.
+   Vide, le comportement est celui d’origine. */
+function refsLocales(prefixe=""){
   const y=new Date().getFullYear();
+  const p=prefixe?`${prefixe}-`:"";
+  const pe=p.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");
   let max=0;
-  for(const x of st.devis){ const m=String(x.ref||"").match(new RegExp(`^DEV-${y}-(\\d+)$`)); if(m) max=Math.max(max,+m[1]||0); }
+  for(const x of st.devis){ const m=String(x.ref||"").match(new RegExp(`^${pe}DEV-${y}-(\\d+)$`)); if(m) max=Math.max(max,+m[1]||0); }
   const n=String(max+1).padStart(4,"0");
-  return {devis:`DEV-${y}-${n}`,lm:`LM-${y}-${n}`};
+  return {devis:`${p}DEV-${y}-${n}`,lm:`${p}LM-${y}-${n}`};
 }
 

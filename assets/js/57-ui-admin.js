@@ -23,6 +23,35 @@ function conditionsFinancieresEditeurHTML(){
     ${conditionsFinancieresAideHTML()}</label>`;
 }
 
+/* v53.16 — seconde entité émettrice.
+   Les champs d’identité ne retombent jamais sur le cabinet principal :
+   une case vide reste vide sur le document, et la carte le signale. */
+const ce2=(k,l,ph)=>`<label class="f"><span>${l}</span><input type="text" data-c2="${k}" value="${esc(entiteSecondaire()[k]||"")}" placeholder="${esc(ph||"")}"></label>`;
+function entiteSecondaireCardHTML(){
+  const e=entiteSecondaire();
+  const manquants=[["ordre","inscription à l’Ordre"],["region","conseil régional"],["rcp","assureur RCP"],
+    ["signataire","associé signataire"],["tel","téléphone"],["email","courriel"],["tva","TVA intracommunautaire"],["naf","code NAF"]]
+    .filter(([k])=>!String(e[k]||"").trim()).map(([,l])=>l);
+  return `<div class="card" style="margin-top:16px"><div class="hd">Seconde entité émettrice ${helpTip("Certaines missions ponctuelles sont facturées par une autre structure. Le devis porte alors son en-tête, son lieu de signature et ses mentions légales. La lettre de mission, elle, reste émise par le cabinet principal.")}</div><div class="bd">
+    <label class="chk"><input type="checkbox" data-c2="actif" ${e.actif?"checked":""}><span><b>Proposer cette entité à l’émission des devis</b>
+      <div class="hint">Le choix n’apparaît que sur les modèles qui l’ouvrent (case « Choix de l’entité émettrice » dans l’éditeur de modèle). Décocher ferme le choix pour les dossiers à venir sans rien changer à ceux déjà émis.</div></span></label>
+    ${e.actif?`<div class="grid g2" style="margin-top:11px">
+      ${ce2("nom","Dénomination","JLT")}${ce2("forme","Forme sociale")}
+      ${ce2("capital","Capital social (€)")}${ce2("siren","SIREN")}${ce2("rcs","RCS")}${ce2("tva","TVA intracommunautaire")}
+      ${ce2("naf","Code NAF / APE")}${ce2("euid","EUID")}${ce2("gestion","N° de gestion RCS")}${ce2("cloture","Clôture de l’exercice")}
+      ${ce2("adresse","Adresse")}<div class="grid g2">${ce2("cp","Code postal")}${ce2("ville","Ville")}</div>
+      ${ce2("tel","Téléphone")}${ce2("email","Courriel")}${ce2("site","Site internet")}${ce2("activite","Activité principale")}
+      ${ce2("region","Conseil régional de l’ordre")}${ce2("ordre","Numéro d’inscription")}
+      ${ce2("rcp","Assureur RCP et police")}${ce2("signataire","Associé signataire")}
+      ${ce2("qualite","Qualité")}${ce2("prefixeRef","Préfixe des références","JLT")}
+      ${ce2("tagline","Signature sous le nom",esc(brandData().documentTagline))}
+      <label class="f" style="grid-column:1/-1"><span>Présidence / représentant légal</span><input type="text" data-c2="president" value="${esc(e.president||"")}"></label>
+      ${manquants.length?`<div class="notice ocre" style="grid-column:1/-1"><b>À compléter avant d’émettre</b><br>L’extrait Kbis ne porte pas ces informations : ${esc(manquants.join(", "))}. Un champ laissé vide reste vide sur le devis — il n’est <b>jamais</b> remplacé par celui du cabinet principal.</div>`:""}
+      <div class="legal-source" style="grid-column:1/-1"><b>Référentiel</b> — ${esc(e.sourceLegale||"Kbis à contrôler")}. Les pénalités, l’indemnité de recouvrement et les conditions financières restent celles du cabinet principal : ce sont des règles de maison, pas une identité.</div>
+    </div>`:""}
+  </div></div>`;
+}
+
 VIEWS.cabinet = () => `
   <div class="top"><h1>Identité du cabinet</h1><span class="sub">Reprise sur tous les documents</span></div>
   <div class="wrap"><div class="grid g2">
@@ -51,6 +80,7 @@ VIEWS.cabinet = () => `
       ${conditionsFinancieresEditeurHTML()}
     </div></div></div>
   <div class="legal-source" style="margin-top:16px"><b>Source légale prioritaire :</b> l'extrait Kbis du 7 juin 2026. Le pied de page du site public affiche encore des mentions historiques (SASU / 3 000 €) : elles ne sont pas reprises dans les documents générés par cette version.</div>
+  ${entiteSecondaireCardHTML()}
   <div class="card" style="margin-top:16px"><div class="hd">Sauvegarde et reprise</div><div class="bd">
     <div class="row"><button class="btn" data-act="exportData">Exporter les données (.json)</button>
       <label class="btn" style="cursor:pointer">Importer une sauvegarde<input type="file" accept="application/json,.json" data-act="importData" style="display:none"></label></div>
