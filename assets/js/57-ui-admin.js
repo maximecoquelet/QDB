@@ -45,6 +45,7 @@ function entiteSecondaireCardHTML(){
       ${ce2("rcp","Assureur RCP et police")}${ce2("signataire","Associé signataire")}
       ${ce2("qualite","Qualité")}${ce2("prefixeRef","Préfixe des références","JLT")}
       ${ce2("tagline","Signature sous le nom",esc(brandData().documentTagline))}
+      <label class="f"><span>Couleur de la charte du devis</span><input type="color" data-c2="couleur" value="${esc(safeColor(e.couleur,"#6B3FA0"))}"><div class="hint">Remplace l’orange du cabinet sur les devis émis par cette entité.</div></label>
       <label class="f" style="grid-column:1/-1"><span>Présidence / représentant légal</span><input type="text" data-c2="president" value="${esc(e.president||"")}"></label>
       ${manquants.length?`<div class="notice ocre" style="grid-column:1/-1"><b>À compléter avant d’émettre</b><br>L’extrait Kbis ne porte pas ces informations : ${esc(manquants.join(", "))}. Un champ laissé vide reste vide sur le devis — il n’est <b>jamais</b> remplacé par celui du cabinet principal.</div>`:""}
       <div class="legal-source" style="grid-column:1/-1"><b>Référentiel</b> — ${esc(e.sourceLegale||"Kbis à contrôler")}. Les pénalités, l’indemnité de recouvrement et les conditions financières restent celles du cabinet principal : ce sont des règles de maison, pas une identité.</div>

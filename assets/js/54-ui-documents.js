@@ -228,6 +228,16 @@ function tabDoc(d,m){
 /* v53.16 : `c` est l’identité à imprimer. Le devis prend celle de
    l’émetteur retenu au dossier ; la lettre de mission reste émise par le
    cabinet principal et la lui passe explicitement. */
+/* v58.23 — charte propre à la seconde entité émettrice (violet par défaut).
+   Seul l'accent change : même mise en page, mêmes filets, mêmes polices.
+   Posée en style sur le document lui-même, elle vaut à l'écran comme dans
+   le PDF. */
+const ENTITE2_COULEUR_DEFAUT="#6B3FA0";
+function charteEntite2Style(d){
+  if(!devisEmisParEntite2(d)) return "";
+  const c=safeColor(entiteSecondaire().couleur,ENTITE2_COULEUR_DEFAUT);
+  return ` style="--accent:${c};--accent-dk:${mixColor(c,"#000000",.20)};--accent-tint:${mixColor(c,"#ffffff",.90)}"`;
+}
 function enTete(d,c=cabinetDe(d)){
   /* En-tête : identité + coordonnées utiles uniquement.
      Les mentions légales (forme, capital, SIREN, RCS, TVA, EUID) figurent
@@ -430,7 +440,7 @@ function devisHTML(d,m){
   const t=totaux(d,m), v=LMVARS(d,m);
   const corps=m.sections.map(s=>devisSectionHTML(d,m,s,t)).join("");
   const validity=dateFR(addDays(d.dateDevis,d.validite));
-  return `<div class="doc devis-doc">${enTete(d)}
+  return `<div class="doc devis-doc${devisEmisParEntite2(d)?" doc-entite2":""}"${charteEntite2Style(d)}>${enTete(d)}
     <section class="doc-hero">
       <div class="doc-kicker">Proposition d'honoraires</div>
       <div class="doc-title-row"><h1>${esc(intituleDevis(d))}</h1><div class="doc-ref-box"><span>Référence</span><strong>${esc(d.ref||"À valider")}</strong>${numeroVersion(d)>1?`<span class="doc-version">Version ${numeroVersion(d)}</span>`:""}</div></div>

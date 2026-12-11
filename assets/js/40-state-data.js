@@ -59,7 +59,7 @@ const ENTITE_SECONDAIRE_DEF = {
   cloture:"30 juin", president:"LA GABINIERE — SARL à associé unique, RCS Romans 932 652 175",
   region:"", ordre:"", rcp:"", signataire:"", qualite:"Expert-comptable",
   sourceLegale:"Extrait Kbis à jour au 7 décembre 2026", dateKbis:"2026-12-07",
-  prefixeRef:"JLT", tagline:""
+  prefixeRef:"JLT", tagline:"", couleur:"#6B3FA0"
 };
 function entiteSecondaire(){
   return {...ENTITE_SECONDAIRE_DEF, ...(st.cab?.entite2||{})};
