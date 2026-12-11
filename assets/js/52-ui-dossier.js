@@ -80,6 +80,7 @@ VIEWS.devis1 = () => {
       </div>
       <h1>${esc(d.client.raison||"Nouveau devis")}</h1>
       <div class="case-meta">${intitulePersonnalise(d)?`<span class="case-intitule">${esc(intituleDevis(d))}</span><span class="sep-dot">${esc(m?.titre||"")}</span>`:`<span>${esc(m?.titre||"Mission à choisir")}</span>`}<span class="sep-dot mono">${esc(d.ref||"réf. à générer")}</span>${numeroVersion(d)>1?`<span class="sep-dot">version ${numeroVersion(d)}</span>`:""}</div>
+      ${emetteurEnteteHTML(d,m)}
     </div>
     <span class="tag status-tag ${STATUTS[ws]?.[1]||"gris"}">${STATUTS[ws]?.[0]||esc(ws)}</span>
     <div class="case-total"><b>${dossierAmount}</b><span>${secondaryAmount||"Honoraires du dossier"}</span></div></div>
@@ -105,6 +106,17 @@ VIEWS.devis1 = () => {
     ${contextBarHTML(d)}
   </div>`;
 };
+/* v58.22 — choix de l'entité émettrice dans l'en-tête du dossier.
+   Il n'existait que dans Documents › Paramètres, tiroir replié : on ne le
+   trouvait pas. Il est désormais visible sur tous les onglets, dès que le
+   modèle ouvre ce choix (ou que le dossier a déjà été émis par JLT). */
+function emetteurEnteteHTML(d,m){
+  const choisi=emetteurDe(d);
+  if(!modeleOuvreEmetteur(m)) return choisi==="entite2"?`<div class="emetteur-entete"><span class="dim">Émis par</span> <span class="tag ocre">${esc(entiteSecondaire().nom||"Seconde entité")}</span></div>`:"";
+  const verrou=isDevisLocked(d);
+  const b=(cle,nom)=>`<button type="button" class="${choisi===cle?"on":""}" data-act="emetteurPick" data-e="${cle}" ${verrou?"disabled":""}>${esc(nom)}</button>`;
+  return `<div class="emetteur-entete"><span class="dim">Émis par</span> <div class="seg-control" role="group" aria-label="Entité émettrice">${b("principal",st.cab.nom||"Cabinet")}${b("entite2",entiteSecondaire().nom||"Seconde entité")}</div></div>`;
+}
 const inp=(o,path,label,opt={})=>{
   const v=path.split(".").reduce((x,k)=>x?.[k],o)??"";
   return `<label class="f"><span>${label}</span><input type="${opt.type||"text"}" data-d="${path}" ${opt.re?'data-re="1"':""}

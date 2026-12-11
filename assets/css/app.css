@@ -1360,3 +1360,7 @@ body:has(.modal){overflow:hidden}
 /* v58.19 — session en lecture seule : bandeau permanent, plus seulement un toast */
 .lecture-seule-banner{position:sticky;top:0;z-index:50;display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:10px 16px;background:#c92a2a;color:#fff;font-size:14px}
 .lecture-seule-banner .btn{background:#fff;color:#c92a2a;border-color:#fff}
+
+/* v58.22 — entité émettrice dans l'en-tête du dossier */
+.emetteur-entete{display:flex;align-items:center;gap:8px;margin-top:6px;font-size:12.5px;flex-wrap:wrap}
+.emetteur-entete .seg-control button{padding:3px 10px;font-size:12px}
