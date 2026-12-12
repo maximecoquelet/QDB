@@ -1265,7 +1265,7 @@ function rappelsConformite(d){
 }
 function blocagesSignature(d){
   const b=[], avecLm=hasLettreMission(d);
-  if(!d.ref || (avecLm&&!d.refLm)) b.push(avecLm?"valider le devis pour attribuer les références DEV et LM":"valider le devis pour attribuer la référence DEV");
+  if(!d.ref || (avecLm&&!d.refLm)) b.push(avecLm?"établir le devis pour attribuer les références DEV et LM":"établir le devis pour attribuer la référence DEV");
   if(!d.client?.email||!emailOk(d.client.email)) b.push("renseigner un courriel valide");
   if(!st.cab.nom) b.push("renseigner l'identité du cabinet");
   if(st.ys.auth==="otp_sms"&&!String(d.client?.tel||"").trim()) b.push("renseigner le mobile pour le code SMS");

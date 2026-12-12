@@ -74,7 +74,7 @@ function closeMenuOf(el){ el?.closest?.("details.column-menu")?.removeAttribute(
 function questionnaireClientOf(el){
   /* v43 : les deux pièces d'acceptation sont portées par la fiche client.
      Depuis un dossier, la cible est la fiche du client de ce dossier. */
-  const depuisDossier=!!el?.dataset?.devis;
+  const depuisDossier=!!el?.dataset?.devis||st.view==="devis1";
   const dev=depuisDossier?st.devis.find(x=>x.id===el.dataset.devis):curDev();
   const id=el?.dataset?.client
     ||(depuisDossier?clientMasterOf(dev)?.id:"")
@@ -183,6 +183,17 @@ async function attribuerReferences(prefixe,avecLm){
   return refsLocales(prefixe);
 }
 
+/* v58.27 — alerte, sans blocage, quand le devis part chez le client alors
+   que l'acceptation ou la LAB ne sont pas terminées. L'identification doit
+   en principe précéder l'entrée en relation (CMF, art. L.561-5 I et
+   L.561-5-1) ; la loi admet des aménagements (art. R.561-6), d'où un simple
+   avertissement. */
+async function confirmerAcceptationAvantEnvoi(d){
+  const p=acceptationEnSuspens(d); if(!p.length) return true;
+  return await askConfirm("Acceptation et LAB à terminer",
+    `Avant d'entrer en relation d'affaires, le cabinet identifie le client et apprécie la mission. Restent à terminer :\n\n• ${p.join("\n• ")}\n\nVous pouvez les compléter dans l'onglet « Acceptation · LAB » du dossier.`,
+    {confirmLabel:"Envoyer quand même"});
+}
 const ACTS = {
   /* questionnaire */
   off(el){ const d=curDev(); if(el.checked) delete d.off[el.dataset.i]; else d.off[el.dataset.i]=true; logAudit(d,el.checked?"Prestation réintégrée":"Prestation masquée",findItem(el.dataset.i)?.label||""); saveDev(); render(); },
@@ -658,9 +669,10 @@ const ACTS = {
     /* Un document signé sans référence définitive ne peut pas être classé :
        l'instantané porterait la mention « À valider ». */
     if(checked && !d.frozenAt && ["quoteSigned","lmSigned","filed"].includes(step) && (!d.ref||(avecLm&&!d.refLm))){
-      toast("Attribuez d'abord les références dans l'onglet « Devis et lettre de mission ».",true);
+      toast("Établissez d'abord le devis (bouton « Établir le devis », onglet Documents).",true);
       render(); return;
     }
+    if(step==="sent"&&checked&&!m.sent&&!await confirmerAcceptationAvantEnvoi(d)){ el.checked=false; return; }
     if(step==="sent"){
       /* L'envoi archive une version — il ne verrouille plus rien. */
       if(checked&&!m.sent) enregistrerEnvoi(d);
@@ -733,6 +745,7 @@ const ACTS = {
   async send(){ const d=curDev();
     if(!st.ys.proxy){ toast("Connecteur non configuré.",true); return; }
     const b=blocagesSignature(d); if(b.length){ toast("Envoi bloqué : "+b[0]+".",true); return; }
+    if(!await confirmerAcceptationAvantEnvoi(d)) return;
     try{ const r=await proxyFetch(st.ys.proxy.replace(/\/$/,"")+"/api/signature-requests",
         {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload(d,true))});
       const j=await r.json(); if(!r.ok) throw new Error(j.error||`HTTP ${r.status}`);

@@ -258,8 +258,8 @@ async function copyTextValue(value){
    ===================================================================== */
 function contextBarHTML(d){
   if(!d) return "";
-  const idx=Math.max(0,TABS.findIndex(x=>x[0]===st.tab));
-  const prev=TABS[idx-1], next=TABS[idx+1], actionSuivante=TABS[idx]?.[3]||"";
+  const T=tabsDossier(d), idx=Math.max(0,T.findIndex(x=>x[0]===st.tab));
+  const prev=T[idx-1], next=T[idx+1], actionSuivante=T[idx]?.[3]||"";
   let actions=`${prev?`<button class="btn sm" data-tab="${prev[0]}">← ${esc(prev[1])}</button>`:""}
     ${next?`<button class="btn sm p" data-tab="${next[0]}">${esc(actionSuivante||next[1])} →</button>`:""}`;
   if(st.tab==="doc"){
@@ -271,7 +271,7 @@ function contextBarHTML(d){
   }else{
     actions+=`<span class="spacer"></span><button class="btn sm" data-act="previewQuote">Aperçu</button>`;
   }
-  return `<div class="context-bar"><span class="context-label">${esc(d.client?.raison||"Dossier")} · ${esc(TABS[idx]?.[1]||"")}</span>${actions}</div>`;
+  return `<div class="context-bar"><span class="context-label">${esc(d.client?.raison||"Dossier")} · ${esc(T[idx]?.[1]||"")}</span>${actions}</div>`;
 }
 
 /* v57 — menu « Juridique » : deux sous-onglets, selon les accès du compte. */
@@ -347,6 +347,7 @@ function signalerLigneRevenue(){
   setTimeout(()=>row.classList.remove("row-flash"),1700);
 }
 function bind(){
+  document.querySelectorAll("[data-acc-sub]").forEach(b=>b.onclick=()=>{ st.accSub=b.dataset.accSub; render(); });
   document.querySelectorAll("[data-filtres-repli]").forEach(x=>x.ontoggle=()=>{ st.portFiltresOuverts=x.open; });
   /* v58.25 — bornes des dates posées dès l'affichage (calendrier compris). */
   document.querySelectorAll('input[type="date"]').forEach(el=>{ if(!el.min) el.min="1900-01-01"; if(!el.max) el.max="2099-12-31"; });
@@ -384,7 +385,7 @@ function bind(){
     try{ localStorage.setItem(UI_DENSITY_STORAGE,b.dataset.uiDensite==="compact"?"compact":"comfortable"); }catch(_){}
     applyUiDensity();
   });
-  document.querySelectorAll("[data-tab]").forEach(b=>b.onclick=()=>{ st.tab=b.dataset.tab; const d=curDev(); if(d) rememberTab(d.id,st.tab); render(); });
+  document.querySelectorAll("[data-tab]").forEach(b=>b.onclick=()=>{ st.tab=b.dataset.tab; if(b.dataset.accSubGo) st.accSub=b.dataset.accSubGo; const d=curDev(); if(d) rememberTab(d.id,st.tab); render(); });
   document.querySelectorAll("[data-open]").forEach(b=>b.onclick=e=>{ e?.stopPropagation?.(); st.id=b.dataset.open; st.view="devis1"; st.tab=rememberedTab(st.id); render(); });
   document.querySelectorAll("[data-client-open]").forEach(b=>b.onclick=e=>{ e?.stopPropagation?.(); st.clientViewId=b.dataset.clientOpen; st.view="client1"; st.clientTab=b.dataset.clientOpenTab||"identite"; render(); });
   document.querySelectorAll("[data-row-open]").forEach(row=>{ row.tabIndex=0; const open=e=>{
@@ -464,8 +465,8 @@ function bind(){
       /* v49 — raccourcis du dossier. Les chiffres affichés sur les onglets
          annonçaient un raccourci qui n'existait pas ; il existe. */
       if(st.view==="devis1"&&!saisie&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!document.querySelector(".modal")){
-        const i=["1","2","3","4","5"].indexOf(e.key);
-        if(i>=0&&TABS[i]){ e.preventDefault(); st.tab=TABS[i][0]; const dd=curDev(); if(dd) rememberTab(dd.id,st.tab); render(); return; }
+        const T=tabsDossier(curDev()), i=["1","2","3","4","5","6"].indexOf(e.key);
+        if(i>=0&&T[i]){ e.preventDefault(); st.tab=T[i][0]; const dd=curDev(); if(dd) rememberTab(dd.id,st.tab); render(); return; }
       }
       if(e.altKey&&!e.ctrlKey&&!e.metaKey&&["ArrowUp","ArrowDown"].includes(e.key)&&st.view==="devis1"){
         if(deplacerVersVoisin(e.key==="ArrowUp"?-1:1)){ e.preventDefault(); return; }
@@ -514,7 +515,8 @@ function bind(){
   document.querySelectorAll("[data-client-field]").forEach(el=>el.onchange=async()=>{ const c=st.clients.find(x=>x.id===el.dataset.clientId); if(!c) return; c[el.dataset.clientField]=el.value; c.maj=today(); c.majAt=nowISO(); logAudit(c,`Fiche client modifiée`,el.dataset.clientField); const touches=st.devis.filter(x=>x.clientId===c.id&&!isDevisLocked(x)); for(const d of touches) d.client=clientPublicData(c); await Promise.all([saveClients(),saveDevisCibles(touches)]); render(); });
   /* Questionnaires d'acceptation et anti-blanchiment : portés par la fiche
      client et partagés par tous ses devis. */
-  const qClient=()=>st.clients.find(x=>x.id===st.clientViewId)||null;
+  /* v58.27 : depuis l'onglet « Acceptation · LAB » du dossier, la fiche visée est celle du client du dossier. */
+  const qClient=()=>(st.view==="devis1"?clientMasterOf(curDev()):null)||st.clients.find(x=>x.id===st.clientViewId)||null;
   const qStore=(c,kind)=>kind==="lab"?ensureQuestionnaires(c).lab:ensureQuestionnaires(c).accept;
   const qTouch=(c,label,detail)=>{ c.maj=today(); c.majAt=nowISO(); logAudit(c,label,detail); };
   const qSave=(rerender)=>{ const p=saveClients(); if(rerender) p.then(()=>render()); return p; };

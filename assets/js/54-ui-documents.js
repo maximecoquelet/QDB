@@ -1215,7 +1215,7 @@ function tabSign(d,m){
           <input type="checkbox" data-act="manualSignStep" data-step="accepted" ${ms.accepted?"checked":""} ${(ms.quoteSigned&&canRole("manager"))?"":"disabled"}>
           <div><div class="ms-title">${n.accepted}. Lettre d'acceptation de la mission signée</div><div class="ms-help">${master?`La pièce d'acceptation de la fiche client, signée par ${esc(docSignataire()||"l'expert-comptable")}. Aucun autre document n'est établi ici.`
             :"Renseignez la dénomination du client pour créer sa fiche et établir l'acceptation de la mission."}</div>
-            <div class="row" style="margin-top:6px">${master?`<button class="btn sm" data-client-open="${master.id}" data-client-open-tab="accept">Ouvrir l'acceptation</button><button class="btn ghost sm" data-act="qPrint" data-q="accept" data-devis="${d.id}">Imprimer</button><button class="btn ghost sm" data-act="qPdf" data-q="accept" data-devis="${d.id}">Télécharger en PDF</button>`
+            <div class="row" style="margin-top:6px">${master?`<button class="btn sm" data-tab="accept" data-acc-sub-go="accept">Ouvrir l'acceptation</button><button class="btn ghost sm" data-act="qPrint" data-q="accept" data-devis="${d.id}">Imprimer</button><button class="btn ghost sm" data-act="qPdf" data-q="accept" data-devis="${d.id}">Télécharger en PDF</button>`
               :`<button class="btn sm" data-jump-tab="client" data-focus='[data-d="client.raison"]'>Compléter l'identification →</button>`}</div>
           </div>
           ${dateStep(ms.acceptedDate)}
@@ -1225,7 +1225,7 @@ function tabSign(d,m){
           <div><div class="ms-title">${n.lab}. Questionnaire anti-blanchiment rempli</div><div class="ms-help">${labOk?"Le questionnaire de la fiche client est complet."
             :master?`Questionnaire incomplet : ${labState(master).manquantes.length} question(s) sans réponse${labState(master).risquesManquants.length?`, ${labState(master).risquesManquants.length} niveau(x) de risque à déterminer`:""}.`
             :"Renseignez la dénomination du client pour créer sa fiche et remplir le questionnaire."}</div>
-            ${labOk?"":`<div class="row" style="margin-top:6px">${master?`<button class="btn sm" data-client-open="${master.id}" data-client-open-tab="lab">Ouvrir le questionnaire</button>`:`<button class="btn sm" data-jump-tab="client" data-focus='[data-d="client.raison"]'>Compléter l'identification →</button>`}</div>`}
+            ${labOk?"":`<div class="row" style="margin-top:6px">${master?`<button class="btn sm" data-tab="accept" data-acc-sub-go="lab">Ouvrir le questionnaire</button>`:`<button class="btn sm" data-jump-tab="client" data-focus='[data-d="client.raison"]'>Compléter l'identification →</button>`}</div>`}
           </div>
           <span class="ms-date">${labOk?"déduit de la fiche client":"à compléter"}</span>
         </div>`:`<div class="notice" style="margin:0 0 9px">La lettre d'acceptation et le questionnaire anti-blanchiment ne font pas partie du parcours des missions ponctuelles, comptables comme juridiques.</div>`}

@@ -872,7 +872,8 @@ function warn(d){
   const master=clientMasterOf(d), blocages=controleConformite(d);
   if(blocages.length) w.push({
     text:master?`Dossier d'acceptation du client à finaliser : ${blocages.length} point(s).`:"Dénomination du client à renseigner pour ouvrir son dossier d'acceptation.",
-    client:master?.id||"", tab:master?"":"client", focus:master?"":'[data-d="client.raison"]'
+    /* v58.27 : renvoi vers l'onglet « Acceptation · LAB » du dossier quand il existe. */
+    client:(master&&!tabsDossier(d).some(x=>x[0]==="accept"))?master.id:"", tab:!master?"client":(tabsDossier(d).some(x=>x[0]==="accept")?"accept":""), focus:master?"":'[data-d="client.raison"]'
   });
   const hh=honorairesParCategorie(d,m); for(const cat of HONOR_CATS){ const c=hh.cats[cat]; for(const kind of ["recAn","pon"]){ const base=kind==="recAn"?c.baseRecAn:c.basePon,val=kind==="recAn"?c.recAn:c.pon; if(!(base>0)) continue; const dd=commercialDelta(base,val); if(dd.pct!==null&&Math.abs(dd.pct)>seuil&&!String(d.catPrix?.[cat]?.[commercialReasonKey(kind)]||"").trim()) w.push({text:`Motif commercial manquant : ${cat} (${dd.pct>0?"+":""}${dd.pct.toFixed(1)} %).`,tab:"quest"}); } }
   for(const s of (m?.sections||[])) for(const it of (s.items||[])){

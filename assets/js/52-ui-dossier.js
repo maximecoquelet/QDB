@@ -16,12 +16,48 @@
    « Bilan des honoraires → » ne disait que la destination.
    ===================================================================== */
 const TABS=[
-  ["client","Client","1","Remplir le questionnaire"],
+  ["client","Client","1","Acceptation et LAB"],
+  ["accept","Acceptation · LAB","2","Remplir le questionnaire"],
   ["quest","Questionnaire","2","Vérifier les honoraires"],
   ["honoraires","Honoraires","3","Préparer les documents"],
   ["doc","Documents","4","Suivre la signature"],
   ["sign","Signature","5",""]
 ];
+/* v58.27 — onglet « Acceptation · LAB » dans le dossier, en 2ᵉ position.
+   Les questionnaires restent portés par la fiche client (une acceptation
+   par client, reprise par tous ses dossiers) ; on les remplit désormais
+   sans quitter le dossier. L'onglet n'apparaît que sur les dossiers dont
+   le parcours exige l'acceptation (missions normales), comme l'onglet
+   Signature. Les numéros d'onglet suivent la position affichée. */
+function tabsDossier(d){
+  let acc=false; try{ acc=!!(d&&parcoursAcceptation(d)); }catch(_){}
+  return TABS.filter(t=>t[0]!=="accept"||acc).map((t,i)=>[t[0],t[1],String(i+1),(!acc&&t[0]==="client")?"Remplir le questionnaire":t[3]]);
+}
+function tabAccept(d){
+  const c=clientMasterOf(d);
+  if(!c) return `<div class="card"><div class="bd"><div class="notice">Renseignez d'abord la dénomination du client (onglet Client) : l'acceptation et la LAB sont rattachées à sa fiche.</div>
+    <div class="row" style="margin-top:9px"><button class="btn sm" data-tab="client">Aller à l'onglet Client</button></div></div></div>`;
+  ensureClientInternals(c);
+  const sous=st.accSub==="lab"?"lab":"accept", acc=acceptState(c), lab=labState(c);
+  const pastille=(s)=>`<i class="tab-count ${s.complet?"ok":""}">${s.repondues}/${s.total}</i>`;
+  return `<div class="notice" style="margin-bottom:12px">Ces questionnaires sont enregistrés sur la <b>fiche client</b> de ${esc(c.raison||"ce client")} : ils valent pour tous ses dossiers. <button class="btn sm ghost" data-client-open="${c.id}" data-client-open-tab="${sous}">Ouvrir la fiche client</button></div>
+    <div class="seg-control" role="group" aria-label="Questionnaire" style="margin-bottom:12px">
+      <button type="button" class="${sous==="accept"?"on":""}" data-acc-sub="accept">Acceptation de la mission ${pastille(acc)}</button>
+      <button type="button" class="${sous==="lab"?"on":""}" data-acc-sub="lab">Lutte anti-blanchiment ${pastille(lab)}</button>
+    </div>
+    ${sous==="lab"?labQuestionnaireFormHTML(c):acceptQuestionnaireFormHTML(c)}`;
+}
+/* Points d'acceptation encore ouverts, pour l'alerte avant envoi. */
+function acceptationEnSuspens(d){
+  try{
+    if(!parcoursAcceptation(d)) return [];
+    const c=clientMasterOf(d); if(!c) return ["fiche client non créée (dénomination manquante)"];
+    const out=[];
+    if(!acceptState(c).complet) out.push("questionnaire d'acceptation de la mission");
+    if(!labState(c).complet) out.push("questionnaire de lutte anti-blanchiment");
+    return out;
+  }catch(_){ return []; }
+}
 /* Pastille d'avancement sur chaque onglet : dire où l'on en est sans
    ouvrir l'onglet. Volontairement discrète — un compteur ou une coche,
    jamais une alerte. */
@@ -31,6 +67,11 @@ function etatOnglet(d,m,onglet){
     if(onglet==="client"){
       const ok=String(d.client?.raison||"").trim() && emailOk(d.client?.email);
       return ok?pastille("✓","ok"):pastille("!","reste");
+    }
+    if(onglet==="accept"){
+      const c=clientMasterOf(d); if(!c) return pastille("!","reste");
+      const a=acceptState(c), l=labState(c);
+      return (a.complet&&l.complet)?pastille("✓","ok"):pastille(`${a.repondues+l.repondues}/${a.total+l.total}`,"reste");
     }
     if(onglet==="quest"){
       const c=completudeQuestionnaire(d,m); if(!c.total) return "";
@@ -56,7 +97,8 @@ function etatOnglet(d,m,onglet){
 VIEWS.devis1 = () => {
   const d=curDev(); if(!d){ st.view="devis"; return VIEWS.devis(); }
   const m=modOf(d), tt=totaux(d,m), ws=workflowStatut(d);
-  const corps = st.tab==="client"?tabClient(d):st.tab==="quest"?tabQuest(d,m):st.tab==="doc"?tabDoc(d,m):st.tab==="honoraires"?tabHonoraires(d,m):tabSign(d,m);
+  if(st.tab==="accept"&&!tabsDossier(d).some(t=>t[0]==="accept")) st.tab="client";
+  const corps = st.tab==="accept"?tabAccept(d):st.tab==="client"?tabClient(d):st.tab==="quest"?tabQuest(d,m):st.tab==="doc"?tabDoc(d,m):st.tab==="honoraires"?tabHonoraires(d,m):tabSign(d,m);
   const locked=isDevisLocked(d), lockClass=locked&&!['doc','sign'].includes(st.tab)?"devis-locked":"";
   const avecLedger = !["doc","honoraires"].includes(st.tab);
   const dossierAmount=tt.recAn>0?`${eur0(tt.recAn)} HT / an`:(tt.pon>0?`${eur0(tt.pon)} HT`:"À chiffrer");
@@ -64,7 +106,7 @@ VIEWS.devis1 = () => {
   /* v49 : fil d'Ariane, intitulé du dossier et déplacement de dossier en
      dossier. On arrivait ici sans savoir d'où l'on venait, et l'unique
      sortie renvoyait au portefeuille — jamais à la fiche client. */
-  const master=clientMasterOf(d), voisins=dossiersVoisins(d), ongletCourant=TABS.find(x=>x[0]===st.tab);
+  const master=clientMasterOf(d), voisins=dossiersVoisins(d), ongletCourant=tabsDossier(d).find(x=>x[0]===st.tab);
   /* v52 : l'en-tête ne porte plus que ce qui identifie le dossier — client,
      mission, statut, montant — et son état d'enregistrement. Aperçu reste
      l'action principale ; dupliquer, archiver et supprimer, qui ne servent
@@ -99,7 +141,7 @@ VIEWS.devis1 = () => {
     </div></details></div>
   <div class="wrap has-context-bar">
     ${lockedBannerHTML(d)}
-    <div class="tabs sticky-tabs">${TABS.map(([t,l,n])=>`<button data-tab="${t}" class="${st.tab===t?"on":""}" title="${esc(l)} — touche ${n}"><i class="n">${n}</i>${l}${etatOnglet(d,m,t)}</button>`).join("")}</div>
+    <div class="tabs sticky-tabs">${tabsDossier(d).map(([t,l,n])=>`<button data-tab="${t}" class="${st.tab===t?"on":""}" title="${esc(l)} — touche ${n}"><i class="n">${n}</i>${l}${etatOnglet(d,m,t)}</button>`).join("")}</div>
     <div class="${lockClass}">${avecLedger?`<div class="grid" style="grid-template-columns:minmax(0,1fr) 312px;align-items:start">
       <div>${corps}</div>
       <div><div id="ledger">${ledger(d)}</div><div id="warn" style="margin-top:13px">${warn(d)}</div>${auditCard(d)}</div></div>`:corps}</div>
