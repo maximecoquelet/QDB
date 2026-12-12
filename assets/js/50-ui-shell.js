@@ -422,6 +422,27 @@ function bind(){
       if(!e.target.closest(".row-menu")) document.querySelectorAll(".row-menu[open]").forEach(menu=>{ menu.open=false; });
     });
     window.addEventListener("popstate",ev=>{ if(ev.state) restaurerNavigation(ev.state); });
+    /* v58.25 — dates : l'année se saisissait sur 5 ou 6 chiffres (« 20255 »).
+       Sans bornes, Chrome accepte jusqu'à l'an 275760. On borne chaque champ
+       date dès qu'il prend le focus (y compris dans les fenêtres modales), et
+       on refuse une date hors bornes avant qu'elle ne soit enregistrée. */
+    const DATE_MIN="1900-01-01", DATE_MAX="2099-12-31";
+    document.addEventListener("focusin",e=>{
+      const el=e.target;
+      if(el instanceof HTMLInputElement && el.type==="date"){
+        if(!el.min) el.min=DATE_MIN;
+        if(!el.max) el.max=DATE_MAX;
+      }
+    },true);
+    document.addEventListener("change",e=>{
+      const el=e.target;
+      if(!(el instanceof HTMLInputElement) || el.type!=="date" || !el.value) return;
+      const y=+String(el.value).slice(0,4), longueur=String(el.value).split("-")[0].length;
+      if(longueur===4 && y>=1900 && y<=2099) return;
+      e.stopImmediatePropagation();
+      el.value=el.defaultValue||"";
+      toast("Date invalide : l'année doit compter 4 chiffres (entre 1900 et 2099). La saisie n'a pas été enregistrée.",true);
+    },true);
     /* v50 : l'onglet reprend la main — on se resynchronise avant que
        l'utilisateur ne travaille sur un portefeuille périmé. */
     document.addEventListener("visibilitychange",()=>{ if(!document.hidden) relireDonneesPartagees(); });
