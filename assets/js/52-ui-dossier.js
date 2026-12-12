@@ -59,7 +59,7 @@ VIEWS.devis1 = () => {
   const corps = st.tab==="client"?tabClient(d):st.tab==="quest"?tabQuest(d,m):st.tab==="doc"?tabDoc(d,m):st.tab==="honoraires"?tabHonoraires(d,m):tabSign(d,m);
   const locked=isDevisLocked(d), lockClass=locked&&!['doc','sign'].includes(st.tab)?"devis-locked":"";
   const avecLedger = !["doc","honoraires"].includes(st.tab);
-  const dossierAmount=tt.recAn>0?`${eur0(tt.recAn)} HT / an`:(tt.pon>0?`${eur0(tt.pon)} HT`:"—");
+  const dossierAmount=tt.recAn>0?`${eur0(tt.recAn)} HT / an`:(tt.pon>0?`${eur0(tt.pon)} HT`:"À chiffrer");
   const secondaryAmount=tt.recAn>0&&tt.pon>0?`${eur0(tt.pon)} ponctuel`:"";
   /* v49 : fil d'Ariane, intitulé du dossier et déplacement de dossier en
      dossier. On arrivait ici sans savoir d'où l'on venait, et l'unique

@@ -216,7 +216,7 @@ function tabDoc(d,m){
     <button class="btn" data-act="${st.docType==="lm"?"pdfLm":"pdfDevis"}">Télécharger en PDF</button>
     <button class="btn" data-act="print">Imprimer</button>
     ${refsFaites?`<span class="ref-attribuee" title="Références définitives attribuées">Réf. ${esc(st.docType==="lm"?d.refLm:d.ref)}</span>`
-      :`<button class="btn p" data-act="valide" ${canRole("manager")?"":"disabled"} title="${canRole("manager")?"Attribue la référence définitive du devis"+(avecLm?" et de la lettre de mission":"")+". N'immobilise rien : le dossier reste modifiable jusqu'à la signature.":"Réservé à un manager / associé"}">Attribuer les références</button>`}
+      :`<button class="btn p" data-act="valide" ${canRole("manager")?"":"disabled"} title="${canRole("manager")?"Attribue la référence définitive du devis"+(avecLm?" et de la lettre de mission":"")+". N'immobilise rien : le dossier reste modifiable jusqu'à la signature.":"Réservé à un manager / associé"}">Établir le devis</button>`}
   </div>
   ${!st.cab.nom?`<div class="notice rouge" style="margin-bottom:13px"><b>Identité du cabinet manquante</b> — renseignez-la avant d'éditer un document opposable.</div>`:""}
   ${isDevisLocked(d)?"":completudeNoticeHTML(d,m,{compact:true})}
@@ -1240,7 +1240,7 @@ function tabSign(d,m){
           ${dateStep(ms.filedDate)}
         </label>
       </div>
-      ${!d.ref?`<div class="notice" style="margin-top:12px">Les références ${avecLm?"DEV et LM":"DEV"} doivent être attribuées avant un envoi en signature — onglet Documents. Le téléchargement PDF, lui, ne les attend pas.</div>`:""}
+      ${!d.ref?`<div class="notice" style="margin-top:12px">Le devis doit être établi (bouton « Établir le devis », onglet Documents) avant un envoi en signature : c'est ce qui lui attribue ${avecLm?"ses références DEV et LM":"sa référence DEV"}. Le téléchargement PDF, lui, ne les attend pas.</div>`:""}
     </div>
   </div>`;
 

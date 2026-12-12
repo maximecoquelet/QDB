@@ -118,7 +118,7 @@ function dashboardRows(rows,type){
       +`<td><b>${esc(d.client.raison||"— sans nom —")}</b>${arch?` <span class="tag gris">${d.sansSuite&&!c?.archive?"Sans suite · archivé":"Archivé"}</span>`:""}${devisEmisParEntite2(d)?` <span class="tag ocre" title="Émis par la seconde entité : hors chiffre d’affaires du cabinet">${esc(entiteSecondaire().nom||"Autre entité")}</span>`:""}`
         +(intitulePersonnalise(d)?`<div style="font-size:12px;font-weight:600">${esc(intituleDevis(d))}</div>`:"")
         +`<div class="dim">${esc(d.client.forme)} ${esc(d.client.ville||"")}</div>`
-        +`<div class="dim">Début mission : ${d.debut?dateFR(d.debut):"à renseigner"}</div>`
+        +`<div class="dim row-debut">Début mission : ${d.debut?dateFR(d.debut):"à renseigner"}</div>`
         +`<div class="mission-kind"><span class="dot"></span>${label}</div>`
         +`<div class="row-markers">${dossierMarkers(d,m).map(markerBadge).join("")}</div></td>`
       +`<td class="dim" style="font-size:12px">${dateFR(devisCreatedAt(d).slice(0,10))||"—"}</td>`
@@ -128,7 +128,7 @@ function dashboardRows(rows,type){
         :`<td class="r num money-strong">${t.recAn?eur0(t.recAn):""}</td>${showPunctualCol?`<td class="r num money-strong">${t.pon?eur0(t.pon):""}</td>`:""}`):"")
       +(cols.status?`<td><span class="tag status-tag ${STATUTS[ws]?.[1]||"gris"}">${STATUTS[ws]?.[0]||esc(ws)}</span></td>`:"")
       +(type==="classed"?"":`<td class="dim" style="font-size:11.5px">${(()=>{const e=etatRetard(d);return e?`<span class="${e.niveau?"row-late":""}">${esc(e.txt)}</span>`:"—";})()}</td>`)
-      +`<td class="r"><div class="row-actions"><button class="btn sm" data-open="${d.id}">Ouvrir</button>`
+      +`<td class="r"><div class="row-actions">`
         +`<details class="row-menu"><summary title="Autres actions">•••</summary><div class="menu-pop">`
         +(c?`<button data-client-open="${c.id}">Voir la fiche client</button><button data-act="devNewClient" data-client="${c.id}">Nouveau devis pour ce client</button><button data-act="clientArchive" data-client="${c.id}" data-to="${arch?0:1}">${arch?"Réactiver le client":"Archiver le client"}</button>`:"")
         +`<button class="danger" data-act="devDelList" data-id="${d.id}">Mettre le devis à la corbeille</button></div></details></div></td></tr>`;
@@ -209,17 +209,18 @@ VIEWS.devis = () => {
       ${canRole("manager")?`<button data-act="bulkExport">Exporter la sélection en JSON</button>`:""}
     </div></details>
     <button class="btn p" data-nav="nouveau">Nouveau dossier</button></div>
-  <div class="wrap"><div class="kpi-grid">${kpi("Dossiers affichés",String(live.length),`Sur ${active.length-activeClassed} en cours dans le cabinet${chips.length||q?" · liste filtrée":""}`)}${kpi("Récurrent proposé HT / an",eur0(proposeRec),`Devis établis ou envoyés, non encore signés · cabinet entier`)}${kpi("Récurrent contractualisé HT / an",eur0(signeRec),"Devis signés, lettres signées et dossiers classés · cabinet entier")}${kpi("À traiter",String(actions),`${attente} en attente de signature${retards?` · ${retards} à relancer`:""} · cabinet entier`)}</div>
+  <div class="wrap"><div class="kpi-strip">${kpiMini("Dossiers affichés",String(live.length),`Sur ${active.length-activeClassed} en cours dans le cabinet${chips.length||q?" · liste filtrée":""}`)}${kpiMini("Récurrent proposé HT / an",eur0(proposeRec),`Devis établis ou envoyés, non encore signés · cabinet entier`)}${kpiMini("Récurrent contractualisé HT / an",eur0(signeRec),"Devis signés, lettres signées et dossiers classés · cabinet entier")}${kpiMini("À traiter",String(actions),`${attente} en attente de signature${retards?` · ${retards} à relancer`:""} · cabinet entier`)}</div>
     <div class="vues-barre">${VUES_PORTEFEUILLE.map(v=>`<button class="vue-onglet ${vueActive===v.cle?"on":""}" data-vue="${v.cle}" title="${esc(v.aide)}">${esc(v.nom)}${(()=>{const n=v.compte?v.compte():0;return n?`<span class="vue-compte">${n}</span>`:"";})()}</button>`).join("")}</div>
     ${chipsHTML}
-    <div class="filterbar"><label><span>Statut</span><select data-filter="status"><option value="">Tous</option>${Object.entries(STATUTS).map(([k,v])=>`<option value="${k}" ${f.status===k?"selected":""}>${v[0]}</option>`).join("")}</select></label>
+    <details class="filtres-repli" data-filtres-repli ${st.portFiltresOuverts?"open":""}><summary class="btn sm">Filtres${chips.length?` <span class="vue-compte">${chips.length}</span>`:""}</summary>
+<div class="filterbar"><label><span>Statut</span><select data-filter="status"><option value="">Tous</option>${Object.entries(STATUTS).map(([k,v])=>`<option value="${k}" ${f.status===k?"selected":""}>${v[0]}</option>`).join("")}</select></label>
       <label><span>Type de mission</span><select data-filter="type"><option value="">Tous</option><option value="traditional" ${f.type==="traditional"?"selected":""}>Mission normale</option><option value="punctual" ${f.type==="punctual"?"selected":""}>Ponctuelle comptable</option><option value="legal" ${f.type==="legal"?"selected":""}>Ponctuelle juridique</option></select></label>
       <label><span>Modèle</span><select data-filter="model"><option value="">Tous</option>${st.modeles.map(m=>`<option value="${m.id}" ${f.model===m.id?"selected":""}>${esc(m.titre)}</option>`).join("")}</select></label>
       <label><span>Responsable</span><select data-filter="owner">${profileOptions(f.owner,true)}</select></label>
 
       <label><span>Année</span><select data-filter="year"><option value="">Toutes</option>${years.map(y=>`<option ${f.year===y?"selected":""}>${y}</option>`).join("")}</select></label>
       <label><span>Clients</span><select data-filter="archive"><option value="active" ${f.archive==="active"?"selected":""}>Actifs</option><option value="archived" ${f.archive==="archived"?"selected":""}>Archivés</option><option value="all" ${f.archive==="all"?"selected":""}>Tous</option></select></label>
-      <div class="hint" style="margin-left:auto;padding-bottom:7px">${live.length} devis affiché(s)${classed.length?` · ${classed.length} classé(s) en bas de page`:""}</div></div>
+      <div class="hint" style="margin-left:auto;padding-bottom:7px">${live.length} devis affiché(s)${classed.length?` · ${classed.length} classé(s) en bas de page`:""}</div></div></details>
     ${missionPanelHTML({key:"traditional",titre:"Missions normales",swatch:"traditional",cls:"traditional-card",
       rows:traditional,type:"traditional",force:!!q||f.type==="traditional"})}
     ${missionPanelHTML({key:"punctual",titre:"Ponctuelles comptables",swatch:"punctual",cls:"punctual-card",
@@ -230,6 +231,9 @@ VIEWS.devis = () => {
   </div>
   ${selected.length?`<div class="bulk-bar"><b>${selected.length} dossier(s) sélectionné(s)</b><select data-bulk-owner>${profileOptions("",true)}</select><button class="btn sm" data-act="bulkAssign">Affecter</button><button class="btn sm" data-act="bulkArchive">Archiver les clients</button><button class="btn sm" data-act="bulkExport">Exporter JSON</button><button class="btn ghost sm" data-act="bulkClear">Annuler la sélection</button></div>`:""}`;
 };
+/* v58.26 — chiffres du portefeuille sur une seule ligne : la liste des
+   dossiers remonte d'autant. Le détail reste au survol. */
+const kpiMini=(t,v,s)=>`<div class="kpi-mini" title="${esc(String(s).replace(/<[^>]+>/g,""))}"><span>${t}</span><b>${v}</b></div>`;
 const kpi=(t,v,s)=>`<div class="card kpi-card"><div class="bd">
   <div class="kpi-label">${t}</div>
   <div class="kpi-value">${v}</div>

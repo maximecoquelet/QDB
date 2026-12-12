@@ -65,7 +65,8 @@ const UI_TAB_STORAGE="serre.ui.last-tabs.v1";
 const UI_DENSITY_STORAGE="serre.ui.density.v1";
 const UI_THEME_STORAGE="serre.ui.theme.v1";
 const UI_COLUMNS_STORAGE="serre.ui.port-columns.v1";
-function uiDensity(){try{return localStorage.getItem(UI_DENSITY_STORAGE)==="compact"?"compact":"comfortable";}catch(_){return "comfortable";}}
+/* v58.26 : affichage compact par défaut ; « Confortable » reste au choix du poste. */
+function uiDensity(){try{return localStorage.getItem(UI_DENSITY_STORAGE)==="comfortable"?"comfortable":"compact";}catch(_){return "compact";}}
 function uiTheme(){try{return localStorage.getItem(UI_THEME_STORAGE)==="dark"?"dark":"light";}catch(_){return "light";}}
 function uiColumns(){try{return {ref:true,cree:true,model:true,amount:true,status:true,...JSON.parse(localStorage.getItem(UI_COLUMNS_STORAGE)||"{}")};}catch(_){return {ref:true,cree:true,model:true,amount:true,status:true};}}
 function applyUiDensity(){document.body.classList.toggle("density-compact",uiDensity()==="compact");document.body.classList.toggle("theme-dark",uiTheme()==="dark");}
@@ -346,6 +347,7 @@ function signalerLigneRevenue(){
   setTimeout(()=>row.classList.remove("row-flash"),1700);
 }
 function bind(){
+  document.querySelectorAll("[data-filtres-repli]").forEach(x=>x.ontoggle=()=>{ st.portFiltresOuverts=x.open; });
   /* v58.25 — bornes des dates posées dès l'affichage (calendrier compris). */
   document.querySelectorAll('input[type="date"]').forEach(el=>{ if(!el.min) el.min="1900-01-01"; if(!el.max) el.max="2099-12-31"; });
   const lo=document.querySelector("[data-logout]"); if(lo) lo.onclick=logoutSupabase;
