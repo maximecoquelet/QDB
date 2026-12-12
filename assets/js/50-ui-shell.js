@@ -346,6 +346,8 @@ function signalerLigneRevenue(){
   setTimeout(()=>row.classList.remove("row-flash"),1700);
 }
 function bind(){
+  /* v58.25 — bornes des dates posées dès l'affichage (calendrier compris). */
+  document.querySelectorAll('input[type="date"]').forEach(el=>{ if(!el.min) el.min="1900-01-01"; if(!el.max) el.max="2099-12-31"; });
   const lo=document.querySelector("[data-logout]"); if(lo) lo.onclick=logoutSupabase;
   const rl=document.querySelector("[data-reload]"); if(rl) rl.onclick=()=>location.reload();
   /* v52 — tiroir de navigation sur petit écran. */
