@@ -439,14 +439,19 @@ function bind(){
         if(!el.max) el.max=DATE_MAX;
       }
     },true);
-    document.addEventListener("change",e=>{
+    /* v58.28 — correctif : pendant la frappe, Chrome produit des dates
+       intermédiaires (« 0002-02-14 » dès le premier chiffre de l'année).
+       Les refuser à chaque frappe empêchait de saisir l'année. On laisse
+       donc la saisie se faire — les bornes min/max rendent ces valeurs
+       invalides et le dossier ne les enregistre pas — et on ne contrôle
+       qu'à la sortie du champ. */
+    document.addEventListener("focusout",e=>{
       const el=e.target;
       if(!(el instanceof HTMLInputElement) || el.type!=="date" || !el.value) return;
-      const y=+String(el.value).slice(0,4), longueur=String(el.value).split("-")[0].length;
-      if(longueur===4 && y>=1900 && y<=2099) return;
-      e.stopImmediatePropagation();
+      if(el.validity.valid) return;
       el.value=el.defaultValue||"";
-      toast("Date invalide : l'année doit compter 4 chiffres (entre 1900 et 2099). La saisie n'a pas été enregistrée.",true);
+      el.dispatchEvent(new Event("change",{bubbles:true}));
+      toast("Date invalide : l'année doit être comprise entre 1900 et 2099. La saisie n'a pas été enregistrée.",true);
     },true);
     /* v50 : l'onglet reprend la main — on se resynchronise avant que
        l'utilisateur ne travaille sur un portefeuille périmé. */
