@@ -1243,6 +1243,7 @@ const STATUTS = { brouillon:["Brouillon","gris"], genere:["Devis établi","ocre"
 /* Points restant à traiter avant de pouvoir engager la mission : ils
    proviennent des questionnaires d'acceptation et anti-blanchiment. */
 function controleConformite(d){
+  if(acceptationDispensee(d)) return [];
   return acceptationEtat(d).blocages;
 }
 /* v45 — La question « le questionnaire LAB a-t-il été complété ? » du
@@ -1261,6 +1262,7 @@ function migrerReponseLabAcceptation(){
 /* v45 : ce qui reste à faire au titre du LAB — signalé partout, bloquant
    nulle part, les deux pièces étant établies ensemble. */
 function rappelsConformite(d){
+  if(acceptationDispensee(d)) return [];
   return acceptationEtat(d).rappels||[];
 }
 function blocagesSignature(d){

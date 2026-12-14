@@ -1037,7 +1037,7 @@ const ACTS = {
   modPick(el){ st.modId=el.value; st.secId=null; st.itemId=null; render(); },
   modF(el){ const m=curMod(), k=el.dataset.k;
     m[k]= k==="tva"?+el.value:(k==="lmId"?(el.value||null):el.value); logAudit(m,"Paramètre du modèle modifié",k);
-    saveMod(); if(k==="titre"||k==="lmId"||k==="per") render(); },
+    saveMod(); if(k==="titre"||k==="lmId"||k==="per"||k==="ongletAcceptation") render(); },
   /* v47 : changement de la lettre visée par une règle de rattachement
      conditionnel. La condition elle-même reste définie par le modèle. */
   /* v53.16 — ouvre (ou ferme) le choix de l’entité émettrice sur ce modèle.

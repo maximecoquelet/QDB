@@ -10,7 +10,7 @@
    ====================================================================== */
 const SUPABASE_URL = "https://ueuhedaqpzxmjrcjktmw.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_QH-5FvLviSJJZD3Fne_CPQ_KeYWDrGm";
-const APP_VERSION = "58.28-interne";
+const APP_VERSION = "58.29-interne";
 const APP_BUILD_DATE = "2026-11-11";
 
 /* v54 — Lien d'invitation ou de réinitialisation reçu par e-mail.
@@ -67,8 +67,35 @@ try { HAS_LOCAL = typeof window !== "undefined" && !!window.localStorage; } catc
    partie du parcours que pour les missions comptables « normales » (missions
    récurrentes). Les ponctuelles, comptables comme juridiques, en sont
    dispensées : leur parcours reste devis → lettre de mission → classement. */
+/* v58.29 — le modèle de devis décide de l'onglet « Acceptation · LAB » :
+   « auto » (règle v42 : missions récurrentes seulement), « oui » (toujours)
+   ou « non » (jamais). Sans choix enregistré, les modèles « Mission
+   juridique exceptionnelle » valent « non » : un dossier juridique sans
+   prix encore saisi passait pour récurrent et affichait les questionnaires. */
+const ONGLET_ACCEPTATION_MODES=[
+  ["auto","Automatique — missions récurrentes uniquement"],
+  ["oui","Toujours afficher"],
+  ["non","Ne pas afficher"]
+];
+function modeOngletAcceptation(m){
+  const v=m?.ongletAcceptation;
+  if(v==="auto"||v==="oui"||v==="non") return v;
+  try{ if(typeof fjModeleRetenu==="function" ? fjModeleRetenu(m) : fjModeleParDefaut(m)) return "non"; }catch(_){}
+  return "auto";
+}
+/* Dossier dont le modèle écarte expressément l'acceptation et la LAB :
+   ni onglet, ni étapes de signature, ni blocage, ni alerte. */
+function acceptationDispensee(d){
+  try{ const m=modOf(d); return !!m && modeOngletAcceptation(m)==="non"; }catch(_){ return false; }
+}
 function parcoursAcceptation(d){
-  try{ const m=modOf(d); return !!(m && dashboardSectionType(d,m)==="traditional"); }catch(_){ return false; }
+  try{
+    const m=modOf(d); if(!m) return false;
+    const mode=modeOngletAcceptation(m);
+    if(mode==="non") return false;
+    if(mode==="oui") return true;
+    return dashboardSectionType(d,m)==="traditional";
+  }catch(_){ return false; }
 }
 function manualSignState(ms){
   const raw=ms||{};
