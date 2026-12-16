@@ -1246,6 +1246,43 @@ function controleConformite(d){
   if(acceptationDispensee(d)) return [];
   return acceptationEtat(d).blocages;
 }
+/* v58.30 — Modèles « Mission juridique exceptionnelle » : la présentation
+   du cabinet nomme l'entité émettrice du devis ({{emetteur.nom}} : JLT ou
+   SERRE selon le dossier) et non plus toujours le cabinet principal
+   ({{cabinet.nom}}). Renvoie le nombre de modèles traités. Appliqué une seule fois par modèle et par dossier
+   (marque `presentationEmetteur`) : une saisie ultérieure n'est pas
+   réécrite. Les dossiers verrouillés (version signée) ne sont pas touchés.
+   Les autres modèles ne changent pas. */
+const PRESENTATION_CABINET_RE=/\{\{\s*cabinet\.nom\s*\}\}/g;
+function estModeleJuridiqueExceptionnel(m){
+  try{ return typeof fjModeleRetenu==="function" ? fjModeleRetenu(m) : fjModeleParDefaut(m); }catch(_){ return false; }
+}
+function migrerPresentationEmetteurModeles(){
+  let n=0;
+  for(const m of (st.modeles||[])){
+    if(m.presentationEmetteur || !estModeleJuridiqueExceptionnel(m)) continue;
+    for(const it of (m.sections||[]).flatMap(s=>s.items||[])){
+      if(it.type!=="paragraphe") continue;
+      const avant=String(it.html||""), apres=avant.replace(PRESENTATION_CABINET_RE,"{{emetteur.nom}}");
+      if(apres!==avant) it.html=apres;
+    }
+    m.presentationEmetteur=true; n++;
+    logAudit(m,"Présentation du cabinet","{{cabinet.nom}} remplacé par {{emetteur.nom}}");
+  }
+  return n;
+}
+function migrerPresentationEmetteurDevis(d){
+  if(!d || d.presentationEmetteur || isDevisLocked(d)) return false;
+  const m=st.modeles.find(x=>x.id===d.modeleId);
+  if(!m || !estModeleJuridiqueExceptionnel(m)) return false;
+  for(const it of (m.sections||[]).flatMap(s=>s.items||[])){
+    if(it.type!=="paragraphe") continue;
+    const v=d.rep?.[it.id];
+    if(typeof v==="string") d.rep[it.id]=v.replace(PRESENTATION_CABINET_RE,"{{emetteur.nom}}");
+  }
+  d.presentationEmetteur=true;
+  return true;
+}
 /* v45 — La question « le questionnaire LAB a-t-il été complété ? » du
    questionnaire d'acceptation était déduite ; elle se répond désormais à la
    main, comme toutes les autres. Pour ne pas rouvrir des dossiers déjà

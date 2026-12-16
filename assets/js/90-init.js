@@ -318,6 +318,8 @@ if("serviceWorker" in navigator && (location.protocol==="https:"||location.hostn
   /* v54 : modèles et lettres ne sont plus modifiables par un collaborateur
      côté base (script v54). La mise à niveau reste appliquée en mémoire et
      sera enregistrée par le premier manager ou administrateur connecté. */
+  /* v58.30 : présentation des modèles « Mission juridique exceptionnelle ». */
+  if(migrerPresentationEmetteurModeles()>0) mig=true;
   if(mig && !MODE_LECTURE_SEULE && (!SB_USER || canRole("manager"))) await Promise.all([saveLm(),saveMod()]);
   st.modId=st.modeles[0].id; st.lmId=(bic&&bic.lmId)||st.lettres[0].id;
   let migDev=annualLegacyDevisChanged, migClients=!cli;
@@ -335,6 +337,7 @@ if("serviceWorker" in navigator && (location.protocol==="https:"||location.hostn
     if(!d.rgpdMode){ d.rgpdMode="mixte"; migDev=true; }
     if(d.justifSeuilEnabled==null){ d.justifSeuilEnabled=false; migDev=true; }
     if(d.justifSeuil==null){ d.justifSeuil=100; migDev=true; }
+    if(migrerPresentationEmetteurDevis(d)) migDev=true;
     const beforeId=d.clientId||"";
     const c=ensureClientForDevis(d,true,false);
     if(c && d.clientId!==beforeId){ migDev=true; migClients=true; }
