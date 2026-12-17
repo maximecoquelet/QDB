@@ -94,6 +94,14 @@ function etatOnglet(d,m,onglet){
   }catch(_){}
   return "";
 }
+/* v58.31 — qui a créé le devis, et qui en est responsable s'il diffère. */
+function auteurEnteteHTML(d){
+  const a=createurDevis(d), resp=d.ownerEmail||"";
+  const quand=devisCreatedAt(d)?dateFR(String(devisCreatedAt(d)).slice(0,10)):"";
+  const auteur=a.nom?`Créé par <b title="${esc(a.email)}${a.deduit?" — déduit du responsable, l’auteur n’ayant pas été enregistré":""}">${esc(a.nom)}</b>${quand?` le ${esc(quand)}`:""}`:`Auteur non renseigné`;
+  const respTxt=resp&&resp!==a.email?`<span class="case-resp">Responsable <b title="${esc(resp)}">${esc(nomPersonne(resp))}</b></span>`:"";
+  return `<div class="case-auteur"><span class="owner-chip">${auteur}</span>${respTxt}</div>`;
+}
 VIEWS.devis1 = () => {
   const d=curDev(); if(!d){ st.view="devis"; return VIEWS.devis(); }
   const m=modOf(d), tt=totaux(d,m), ws=workflowStatut(d);
@@ -123,6 +131,7 @@ VIEWS.devis1 = () => {
       <h1>${esc(d.client.raison||"Nouveau devis")}</h1>
       <div class="case-meta">${intitulePersonnalise(d)?`<span class="case-intitule">${esc(intituleDevis(d))}</span><span class="sep-dot">${esc(m?.titre||"")}</span>`:`<span>${esc(m?.titre||"Mission à choisir")}</span>`}<span class="sep-dot mono">${esc(d.ref||"réf. à générer")}</span>${numeroVersion(d)>1?`<span class="sep-dot">version ${numeroVersion(d)}</span>`:""}</div>
       ${emetteurEnteteHTML(d,m)}
+      ${auteurEnteteHTML(d)}
     </div>
     <span class="tag status-tag ${STATUTS[ws]?.[1]||"gris"}">${STATUTS[ws]?.[0]||esc(ws)}</span>
     <div class="case-total"><b>${dossierAmount}</b><span>${secondaryAmount||"Honoraires du dossier"}</span></div></div>

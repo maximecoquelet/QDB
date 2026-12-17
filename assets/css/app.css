@@ -1380,3 +1380,10 @@ body.density-compact .mission-table .row-markers{display:none}
 body.density-compact .mission-table td{padding-top:6px;padding-bottom:6px}
 /* bulle d'aide : la croix ne chevauche plus le texte */
 .notice:has(> .notice-fermer){padding-right:34px}
+
+/* v58.31 — auteur du devis */
+.case-auteur{display:flex;gap:7px;align-items:center;flex-wrap:wrap;margin-top:6px;font-size:12.5px;color:var(--encre-55)}
+.case-auteur .owner-chip{font-size:12.5px;padding:3px 9px;background:#E6DED4;color:#3F3934}
+.case-resp{white-space:nowrap}
+.row-auteur{margin-top:2px;font-size:11.5px;color:#5C554F}
+.row-auteur b{font-weight:600}

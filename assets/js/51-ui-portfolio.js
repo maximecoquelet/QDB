@@ -121,9 +121,9 @@ function dashboardRows(rows,type){
         +`<div class="dim row-debut">Début mission : ${d.debut?dateFR(d.debut):"à renseigner"}</div>`
         +`<div class="mission-kind"><span class="dot"></span>${label}</div>`
         +`<div class="row-markers">${dossierMarkers(d,m).map(markerBadge).join("")}</div></td>`
-      +`<td class="dim" style="font-size:12px">${dateFR(devisCreatedAt(d).slice(0,10))||"—"}</td>`
+      +`<td class="dim" style="font-size:12px">${dateFR(devisCreatedAt(d).slice(0,10))||"—"}${(()=>{const a=createurDevis(d);return a.nom?`<div class="row-auteur" title="${esc(a.email)}">par <b>${esc(a.nom)}</b></div>`:"";})()}</td>`
       +(cols.model?`<td class="dim" style="font-size:12px">${esc((m||{}).titre||"—")}</td>`:"")
-      +`<td><span class="owner-chip">${esc((d.ownerEmail||"").split("@")[0]||"Non affecté")}</span></td>`
+      +`<td><span class="owner-chip" title="${esc(d.ownerEmail||"")}">${esc(nomPersonne(d.ownerEmail)||"Non affecté")}</span></td>`
       +(cols.amount?(punctual?`<td class="r num money-strong">${t.pon?eur0(t.pon):""}</td>`
         :`<td class="r num money-strong">${t.recAn?eur0(t.recAn):""}</td>${showPunctualCol?`<td class="r num money-strong">${t.pon?eur0(t.pon):""}</td>`:""}`):"")
       +(cols.status?`<td><span class="tag status-tag ${STATUTS[ws]?.[1]||"gris"}">${STATUTS[ws]?.[0]||esc(ws)}</span></td>`:"")
@@ -161,7 +161,7 @@ VIEWS.devis = () => {
   const filtered=archiveBase.filter(d=>{
     ensureInternalState(d);
     const m=modOf(d), ws=workflowStatut(d), color=dashboardColorType(d,m), section=dashboardSectionType(d,m), yr=String(d.dateDevis||d.cree||"").slice(0,4);
-    const text=(d.client.raison+" "+d.client.siren+" "+d.ref+" "+(m?.titre||"")+" "+(d.ownerEmail||"")).toLowerCase();
+    const text=(d.client.raison+" "+d.client.siren+" "+d.ref+" "+(m?.titre||"")+" "+(d.ownerEmail||"")+" "+(()=>{const a=createurDevis(d);return a.email+" "+a.nom;})()).toLowerCase();
     return (!q||text.includes(q)) && (!f.status||ws===f.status) && (!f.model||d.modeleId===f.model) && (!f.year||yr===f.year) && (!f.owner||d.ownerEmail===f.owner) && (!f.type||(f.type==="traditional"?section==="traditional":color===f.type)) && (!f.retard||estEnRetard(d));
   });
   /* Les dossiers classés sont mis de côté dans un bloc replié en bas de page :

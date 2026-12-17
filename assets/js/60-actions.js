@@ -527,7 +527,7 @@ const ACTS = {
   },
   async devNewClient(el){const c=st.clients.find(x=>x.id===el.dataset.client);if(!c)return;if(c.archive){c.archive=false;c.maj=today();await saveClients();}nouveauDevis(c.id);},
   devDup(){ const src=curDev(); if(!src) return; const d=JSON.parse(JSON.stringify(src));
-    d.id=uid(); d.statut="brouillon"; d.ref=""; d.refLm=""; d.cree=today(); d.maj=today(); d.dateDevis=today();
+    d.id=uid(); d.statut="brouillon"; d.ref=""; d.refLm=""; d.cree=today(); d.maj=today(); d.dateDevis=today(); d.creeAt=nowISO(); d.creeParEmail=SB_USER?.email||"";
     d.sign={id:"",statut:"",envoye:"",signe:""}; delete d.frozenAt; delete d.frozenBy; delete d.frozenDocs; delete d.frozenModel; delete d.frozenLetter;
     /* La copie repart d'une page blanche : elle n'hérite ni des versions
        transmises au client, ni du compteur de reprises en main. */

@@ -1224,13 +1224,29 @@ function clientHistory(d){
   return st.devis.filter(x=>x.clientId===c.id).sort((a,b)=>String(b.cree||"").localeCompare(String(a.cree||"")));
 }
 
+/* v58.31 — auteur du devis, affiché dans l'en-tête du dossier et dans le
+   portefeuille. Le responsable (`ownerEmail`) peut être réaffecté ;
+   l'auteur, lui, ne change pas. Pour les dossiers antérieurs, il est
+   retrouvé dans l'historique (« Devis créé » ou « Devis dupliqué ») ; à
+   défaut, on retient le responsable, en le signalant comme déduit. */
+function nomPersonne(email){
+  const loc=String(email||"").split("@")[0];
+  return loc ? loc.replace(/[._]+/g," ").replace(/\s+/g," ").trim().replace(/(^|[\s-])(\p{L})/gu,(x,a,b)=>a+b.toUpperCase()) : "";
+}
+function createurDevis(d){
+  if(d?.creeParEmail) return {email:d.creeParEmail, nom:nomPersonne(d.creeParEmail), deduit:false};
+  const e=(d?.audit||[]).find(x=>x&&(x.label==="Devis créé"||x.label==="Devis dupliqué")&&/@/.test(String(x.actor||"")));
+  if(e) return {email:e.actor, nom:nomPersonne(e.actor), deduit:false};
+  if(d?.ownerEmail) return {email:d.ownerEmail, nom:nomPersonne(d.ownerEmail), deduit:true};
+  return {email:"", nom:"", deduit:true};
+}
 function newDevis(modeleId){
   const d={ id:uid(), modeleId, statut:"brouillon", ref:"", refLm:"", cree:today(), creeAt:nowISO(), maj:today(), majAt:nowISO(), clientId:"",
     client:clientDefaults(),
     rep:{}, prix:{}, catPrix:{}, off:{}, offSec:{}, exc:{}, excPrix:{}, deb:[],
     dateDevis:today(), dateLm:"", validite:30, duree:12, dateDebutDossier:"", debut:"", preavis:3, tacite:true, nature:"NP2300", referentiel:REFERENTIEL_DEFAULT, rgpdMode:"mixte", justifSeuilEnabled:false, justifSeuil:100,
     intitule:"", intituleLm:"", versions:[], reouvertures:0,
-    markers:[], ownerEmail:SB_USER?.email||"",
+    markers:[], ownerEmail:SB_USER?.email||"", creeParEmail:SB_USER?.email||"",
     sign:{ id:"", statut:"", envoye:"", signe:"" },
     manualSign:{ sent:false, sentDate:"", quoteSigned:false, quoteSignedDate:"", accepted:false, acceptedDate:"", lmSigned:false, lmSignedDate:"", filed:false, filedDate:"" } };
   d.markers=defaultMarkersForModel(modOf(d));
