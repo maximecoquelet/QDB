@@ -1387,3 +1387,10 @@ body.density-compact .mission-table td{padding-top:6px;padding-bottom:6px}
 .case-resp{white-space:nowrap}
 .row-auteur{margin-top:2px;font-size:11.5px;color:#5C554F}
 .row-auteur b{font-weight:600}
+
+/* v58.32 — choix du client destinataire d'une copie */
+.modal-client-cible .box{max-width:560px}
+.client-cible-liste{display:flex;flex-direction:column;gap:4px;margin-top:10px;max-height:46vh;overflow-y:auto}
+.client-cible{display:flex;align-items:baseline;gap:9px;flex-wrap:wrap;text-align:left;padding:8px 10px;border:1px solid var(--reglure);border-radius:6px;background:#fff;cursor:pointer;font:inherit}
+.client-cible:hover,.client-cible:focus{border-color:#C9622F;background:#FBF6F1;outline:none}
+.client-cible span{font-size:12px;color:#6B635C}

@@ -701,6 +701,37 @@ function askText(title,message,{value="",label="",confirmLabel="Enregistrer",pla
   });
 }
 
+/* v58.32 — choix du client destinataire d'une copie de devis. Résout sur
+   l'id du client, sur "nouveau" (client à renseigner) ou sur null. */
+function askClientCible(src){
+  return new Promise(resolve=>{
+    const m=document.createElement("div");m.className="modal modal-confirm modal-client-cible";
+    m.innerHTML=`<div class="box"><div class="modal-titlebar"><h2>Dupliquer vers un autre client</h2><button class="modal-x" type="button">×</button></div>
+      <div class="modal-content"><p class="hint" style="margin-top:0">Le questionnaire, les prix, les textes, les débours et l’entité émettrice sont repris. La copie est un brouillon sans référence ni signature${src?.client?.raison?`, détaché de ${esc(src.client.raison)}`:""}.</p>
+        <label class="f"><span>Rechercher un client</span><input type="text" data-q placeholder="Dénomination ou SIREN" autocomplete="off"></label>
+        <div class="client-cible-liste" data-liste></div></div>
+      <div class="modal-actions"><button class="btn" data-no>Annuler</button><button class="btn" data-nouveau>Client à renseigner</button></div></div>`;
+    const q=m.querySelector("[data-q]"), liste=m.querySelector("[data-liste]");
+    const done=v=>{m.remove();resolve(v);};
+    const dessiner=()=>{
+      const t=normClient(q.value||"");
+      const rows=(st.clients||[]).filter(c=>c.id!==src?.clientId && c.raison && (!t||normClient(`${c.raison} ${c.siren||""} ${c.ville||""}`).includes(t)))
+        .sort((a,b)=>(a.archive?1:0)-(b.archive?1:0)||String(a.raison).localeCompare(String(b.raison),"fr"));
+      liste.innerHTML=rows.length?rows.slice(0,60).map(c=>`<button type="button" class="client-cible" data-id="${esc(c.id)}"><b>${esc(c.raison)}</b><span>${esc([c.forme,c.siren?`SIREN ${c.siren}`:"",c.ville].filter(Boolean).join(" · "))}</span>${c.archive?`<i class="tag gris">Archivé</i>`:""}</button>`).join("")
+        +(rows.length>60?`<div class="hint">${rows.length-60} autre(s) : précisez la recherche.</div>`:"")
+        :`<div class="dim" style="padding:10px 0">Aucun client trouvé. Choisissez « Client à renseigner » pour saisir le client dans la copie.</div>`;
+    };
+    liste.onclick=e=>{ const b=e.target.closest("[data-id]"); if(b) done(b.dataset.id); };
+    q.oninput=dessiner;
+    q.onkeydown=e=>{ if(e.key==="Escape") done(null); if(e.key==="Enter"){ const b=liste.querySelector("[data-id]"); if(b){e.preventDefault();done(b.dataset.id);} } };
+    m.querySelector("[data-no]").onclick=()=>done(null);
+    m.querySelector(".modal-x").onclick=()=>done(null);
+    m.querySelector("[data-nouveau]").onclick=()=>done("nouveau");
+    m.onclick=e=>{if(e.target===m)done(null);};
+    dessiner(); document.body.appendChild(m); setTimeout(()=>q.focus(),20);
+  });
+}
+
 /* =====================================================================
    v50 — Conflit d'enregistrement entre deux collaborateurs
    ---------------------------------------------------------------------

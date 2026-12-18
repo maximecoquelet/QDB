@@ -1150,6 +1150,32 @@ function ensureClientForDevis(d, create=true, updateMaster=true){
   }
   return c;
 }
+/* v58.32 — copie d'un devis en brouillon : ni référence, ni signature, ni
+   versions transmises, ni éléments portés par la fiche client. Commun à
+   « Dupliquer le dossier » et « Dupliquer vers un autre client ». */
+function copieDevis(src){
+  const d=JSON.parse(JSON.stringify(src));
+  d.id=uid(); d.statut="brouillon"; d.ref=""; d.refLm=""; d.cree=today(); d.maj=today(); d.dateDevis=today(); d.creeAt=nowISO(); d.creeParEmail=SB_USER?.email||"";
+  d.sign={id:"",statut:"",envoye:"",signe:""}; delete d.frozenAt; delete d.frozenBy; delete d.frozenDocs; delete d.frozenModel; delete d.frozenLetter;
+  d.versions=[]; d.reouvertures=0; delete d.rev;
+  d.manualSign={sent:false,sentDate:"",quoteSigned:false,quoteSignedDate:"",accepted:false,acceptedDate:"",lmSigned:false,lmSignedDate:"",filed:false,filedDate:""};
+  delete d.conf; delete d.notes; delete d.internalComments; /* portés par la fiche client */
+  delete d.sansSuite;
+  return d;
+}
+/* Endroits de la copie où figure encore le nom de l'ancien client. */
+function mentionsAncienClient(d,src){
+  const nom=String(src?.client?.raison||"").trim();
+  if(nom.length<3 || normLabel(nom)===normLabel(d?.client?.raison||"")) return [];
+  const re=new RegExp(nom.replace(/[.*+?^${}()|[\]\\]/g,"\\$&"),"i"), out=[];
+  if(re.test(d.intitule||"")||re.test(d.intituleLm||"")) out.push("l'intitulé");
+  const m=modOf(d), items=(m?.sections||[]).flatMap(s=>s.items||[]);
+  for(const [k,v] of Object.entries(d.rep||{})){
+    if(typeof v==="string" && re.test(v)){ const it=items.find(x=>x.id===k); out.push(it?`« ${it.label} »`:"un texte libre"); }
+  }
+  if((d.deb||[]).some(x=>re.test(String(x?.label||""))||re.test(String(x?.com||"")))) out.push("les débours");
+  return [...new Set(out)];
+}
 function applyClientToDevis(d,c){
   if(!d||!c) return;
   d.clientId=c.id; d.client=clientPublicData(c);

@@ -526,17 +526,35 @@ const ACTS = {
     }
   },
   async devNewClient(el){const c=st.clients.find(x=>x.id===el.dataset.client);if(!c)return;if(c.archive){c.archive=false;c.maj=today();await saveClients();}nouveauDevis(c.id);},
-  devDup(){ const src=curDev(); if(!src) return; const d=JSON.parse(JSON.stringify(src));
-    d.id=uid(); d.statut="brouillon"; d.ref=""; d.refLm=""; d.cree=today(); d.maj=today(); d.dateDevis=today(); d.creeAt=nowISO(); d.creeParEmail=SB_USER?.email||"";
-    d.sign={id:"",statut:"",envoye:"",signe:""}; delete d.frozenAt; delete d.frozenBy; delete d.frozenDocs; delete d.frozenModel; delete d.frozenLetter;
-    /* La copie repart d'une page blanche : elle n'hérite ni des versions
-       transmises au client, ni du compteur de reprises en main. */
-    d.versions=[]; d.reouvertures=0;
-    d.manualSign={sent:false,sentDate:"",quoteSigned:false,quoteSignedDate:"",accepted:false,acceptedDate:"",lmSigned:false,lmSignedDate:"",filed:false,filedDate:""};
-    delete d.conf; delete d.notes; delete d.internalComments; /* portés par la fiche client */
+  devDup(){ const src=curDev(); if(!src) return; const d=copieDevis(src);
     st.devis.unshift(d); st.id=d.id; rememberTab(d.id,st.tab||"client");
     logAudit(d,"Devis dupliqué",`Copie de ${src.ref||"brouillon"} créée le ${dateFR(today())}`);
     saveDev(); render(); toast("Copie créée en brouillon, sans référence ni signature."); },
+  /* v58.32 — duplique le devis (questionnaire, prix, textes, débours,
+     entité émettrice) sur un autre client. Depuis l'en-tête du dossier
+     (data-id absent : dossier ouvert) ou depuis le menu d'une ligne du
+     portefeuille. */
+  async devDupClient(el){
+    const src=el?.dataset?.id?st.devis.find(x=>x.id===el.dataset.id):curDev(); if(!src) return;
+    const choix=await askClientCible(src); if(!choix) return;
+    const d=copieDevis(src);
+    let cible=null;
+    if(choix==="nouveau"){ d.clientId=""; d.client=clientDefaults(); }
+    else{
+      cible=st.clients.find(x=>x.id===choix); if(!cible) return;
+      if(cible.archive){ cible.archive=false; cible.maj=today(); await saveClients(); }
+      applyClientToDevis(d,cible);
+    }
+    d.client.civilite=d.client.civilite||"Madame, Monsieur";
+    try{ syncClientFormToModel(d,modOf(d)); }catch(_){}
+    d.ownerEmail=SB_USER?.email||src.ownerEmail||"";
+    st.devis.unshift(d); st.id=d.id; st.tab="client"; rememberTab(d.id,"client"); st.view="devis1";
+    logAudit(d,"Devis dupliqué vers un autre client",`Copie de ${src.ref||"brouillon"} (${src.client?.raison||"client non renseigné"})`);
+    saveDev(); render();
+    const restes=mentionsAncienClient(d,src);
+    toast(cible
+      ? `Copie créée pour ${cible.raison||"le client"}, en brouillon.${restes.length?` Relisez : l'ancien client est encore cité dans ${restes.join(", ")}.`:" Relisez les textes libres avant l'envoi."}`
+      : "Copie créée en brouillon : renseignez le client dans l'onglet Client.", !!restes.length); },
   /* v49 — Reprise en main d'un dossier verrouillé.
      Le motif n'est pas une formalité : c'est lui qui explique, six mois
      plus tard, pourquoi deux versions du même devis circulent. */

@@ -131,6 +131,7 @@ function dashboardRows(rows,type){
       +`<td class="r"><div class="row-actions">`
         +`<details class="row-menu"><summary title="Autres actions">•••</summary><div class="menu-pop">`
         +(c?`<button data-client-open="${c.id}">Voir la fiche client</button><button data-act="devNewClient" data-client="${c.id}">Nouveau devis pour ce client</button><button data-act="clientArchive" data-client="${c.id}" data-to="${arch?0:1}">${arch?"Réactiver le client":"Archiver le client"}</button>`:"")
+        +`<button data-act="devDupClient" data-id="${d.id}">Dupliquer vers un autre client…</button>`
         +`<button class="danger" data-act="devDelList" data-id="${d.id}">Mettre le devis à la corbeille</button></div></details></div></td></tr>`;
   }).join("");
   return `<table class="mission-table"><thead>${head}</thead><tbody>${body}</tbody></table>`;

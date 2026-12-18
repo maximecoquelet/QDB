@@ -143,6 +143,7 @@ VIEWS.devis1 = () => {
     <button class="btn p" data-act="previewQuote">Aperçu</button>
     <details class="row-menu menu-entete"><summary class="btn" title="Autres actions">Autres actions</summary><div class="menu-pop">
       <button data-act="devDup">Dupliquer le dossier</button>
+      <button data-act="devDupClient">Dupliquer vers un autre client…</button>
       ${master?`<button data-act="clientArchive" data-client="${master.id}" data-to="${master.archive?0:1}">${master.archive?"Réactiver le client":"Archiver le client"}</button>`:""}
       <button data-act="print">Imprimer le document affiché</button>
       ${canRole("admin")?`<button data-act="comparePdf" title="Diagnostic : compare l'aperçu à l'écran et le PDF rendu par le serveur">Diagnostic — comparer aperçu et PDF</button>`:""}
