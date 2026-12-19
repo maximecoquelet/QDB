@@ -911,7 +911,7 @@ async function fjRecapEnregistrerSaisies(){
   }
 }
 async function fjRecapExcel(){
-  if(typeof XLSX==="undefined"){ toast("Export Excel indisponible.",true); return; }
+  try{ await chargerXLSX(); }catch(e){ toast("Export Excel indisponible : "+e.message,true); return; }
   await fjRecapEnregistrerSaisies();
   const mois=fjMoisRecapCourant(), wb=XLSX.utils.book_new();
   const f1=XLSX.utils.aoa_to_sheet([["Client","Objet","Honoraires HT"],...fjRecapLignes("honoraires",mois)]);
@@ -1095,6 +1095,7 @@ async function fjImporterFichier(f){
        ignorées et signalées. */
     let feuilles=[];
     if(/\.xlsx?$/i.test(f.name)){
+      await chargerXLSX();
       const wb=XLSX.read(await f.arrayBuffer(),{type:"array",cellDates:false});
       feuilles=wb.SheetNames.map(nom=>({nom,tab:XLSX.utils.sheet_to_json(wb.Sheets[nom],{header:1,raw:true,defval:""})}));
     }else feuilles=[{nom:f.name,tab:fjParserCsv(fjDecoderTexte(await f.arrayBuffer()))}];

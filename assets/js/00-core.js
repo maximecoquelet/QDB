@@ -10,7 +10,7 @@
    ====================================================================== */
 const SUPABASE_URL = "https://ueuhedaqpzxmjrcjktmw.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_QH-5FvLviSJJZD3Fne_CPQ_KeYWDrGm";
-const APP_VERSION = "58.32-interne";
+const APP_VERSION = "58.33-interne";
 const APP_BUILD_DATE = "2026-11-11";
 
 /* v54 — Lien d'invitation ou de réinitialisation reçu par e-mail.
@@ -52,6 +52,27 @@ async function proxyFetch(url, options={}){
     }catch(_){}
   }
   return fetch(url,{...options,headers});
+}
+
+/* v58.33 — Bibliothèque Excel (SheetJS, 930 Ko) chargée à la première
+   utilisation seulement : import / export Excel de la facturation
+   juridique et import de modèle. Elle était auparavant téléchargée à chaque
+   ouverture de l'application. Même fichier, servi par l'application
+   (CSP « script-src 'self' » inchangée). */
+const XLSX_SRC = "assets/vendor/xlsx-0.20.3.full.min.js";
+let XLSX_PROMESSE = null;
+function chargerXLSX(){
+  if(typeof window!=="undefined" && window.XLSX) return Promise.resolve(window.XLSX);
+  if(!XLSX_PROMESSE){
+    XLSX_PROMESSE=new Promise((resolve,reject)=>{
+      const s=document.createElement("script");
+      s.src=XLSX_SRC; s.async=true;
+      s.onload=()=> window.XLSX ? resolve(window.XLSX) : reject(new Error("Bibliothèque Excel illisible."));
+      s.onerror=()=>{ s.remove(); reject(new Error("Bibliothèque Excel indisponible. Vérifiez la connexion internet puis réessayez.")); };
+      document.head.appendChild(s);
+    }).catch(e=>{ XLSX_PROMESSE=null; throw e; });
+  }
+  return XLSX_PROMESSE;
 }
 
 const MEM = {};

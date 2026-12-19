@@ -1032,7 +1032,7 @@ const ACTS = {
   async modelExcelImport(el){
     const f=el.files?.[0];if(!f)return;
     try{
-      if(!window.XLSX)throw new Error("Bibliothèque Excel indisponible. Vérifiez la connexion internet puis rechargez la page.");
+      await chargerXLSX();
       const wb=XLSX.read(await f.arrayBuffer(),{type:"array"}),ws=wb.Sheets[wb.SheetNames[0]],rows=XLSX.utils.sheet_to_json(ws,{defval:""});
       if(!rows.length)throw new Error("Le fichier ne contient aucune ligne exploitable.");
       const vals=await askFields("Importer un modèle depuis Excel",[
