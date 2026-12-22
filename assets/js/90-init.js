@@ -69,6 +69,9 @@ if("serviceWorker" in navigator && (location.protocol==="https:"||location.hostn
   const missionLetters=ensureMissionLetters();
   if(missionLetters.changed) mig=true;
   if(upgradeExceptionnellesToLinkedLetters(missionLetters.byVersion)) mig=true;
+  /* v58.34 : identifiants d'articles perdus à la copie (CGV absentes). */
+  { let rep=0; for(const L of st.lettres) rep+=reparerIdsArticles(L);
+    if(rep){ mig=true; auditGlobal("Lettres de mission — articles réparés",`${rep} identifiant(s) d'article rétabli(s) (CGV, annexe, conclusion…)`,"lettre",""); } }
   /* v53.13 : modèle « Empreinte carbone », rattaché à sa lettre dédiée. */
   if(ensureEmpreinteCarboneModel(missionLetters.byVersion)) mig=true;
   const bic=st.modeles.find(m=>m.titre==="DEVIS COMPTA BIC");

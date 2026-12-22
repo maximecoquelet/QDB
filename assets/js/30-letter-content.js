@@ -289,7 +289,46 @@ function letterCloneForDraft(src,name){
   const L=JSON.parse(JSON.stringify(src));
   L.id=uid();L.nom=name||`${src.nom} — version de test`;L.statut="brouillon";L.replacesLetterId=src.id;
   L.createdAt=nowISO();L.modifiedAt=nowISO();delete L.publishedAt;delete L.archivedAt;
-  L.articles=(L.articles||[]).map(a=>({...a,id:uid()}));
+  /* v58.34 : les identifiants d'articles sont conservés. Ils portent du
+     sens (« cg1 »… pour les conditions générales, « annexe », « conclusion »,
+     sections du devis) : les régénérer faisait disparaître les CGV de
+     l'annexe des lettres issues d'une version de test. */
+  L.articles=(L.articles||[]).map(a=>({...a,id:a.id||uid()}));
   return L;
+}
+/* v58.34 — réparation des lettres dont les articles ont perdu leur
+   identifiant à la copie (version de test, duplication). On retrouve
+   l'identifiant d'origine par le titre de l'article dans les trames
+   livrées ; pour des conditions générales au titre retouché, par leur
+   numéro (« 4. … » → cg4) dès lors que le bloc des CG a été repéré.
+   Un identifiant déjà présent dans la lettre n'est jamais attribué deux
+   fois. Les lettres figées des dossiers signés ne sont pas touchées. */
+const ID_ARTICLE_RE=/^(?:cg\d+|[a-z_]+)$/;
+function titreArticleNorm(t){ return normLabel(String(t||"").replace(/[’']/g," ")); }
+let REF_TITRES_ARTICLES=null;
+function refTitresArticles(){
+  if(REF_TITRES_ARTICLES) return REF_TITRES_ARTICLES;
+  const map=new Map(), conflits=new Set();
+  const ajouter=a=>{ if(!a?.id||!ID_ARTICLE_RE.test(a.id)) return; const k=titreArticleNorm(a.titre); if(!k) return;
+    if(map.has(k)&&map.get(k)!==a.id) conflits.add(k); else map.set(k,a.id); };
+  (LM_ART||[]).forEach(ajouter);
+  try{ for(const spec of (MISSION_LETTER_DEFS||[])) (spec.def().articles||[]).forEach(ajouter); }catch(_){}
+  for(const k of conflits) map.delete(k);
+  return REF_TITRES_ARTICLES=map;
+}
+function reparerIdsArticles(L){
+  const arts=L?.articles||[]; if(!arts.length) return 0;
+  const ref=refTitresArticles(), pris=new Set(arts.map(a=>a.id).filter(id=>ID_ARTICLE_RE.test(String(id||""))));
+  let n=0, dansCg=false;
+  for(const a of arts){
+    const id=String(a.id||"");
+    if(ID_ARTICLE_RE.test(id)){ dansCg=/^cg\d+$/i.test(id); continue; }
+    let cible=ref.get(titreArticleNorm(a.titre))||"";
+    if(!cible && /^conditions generales/.test(titreArticleNorm(a.titre))){ const num=String(a.titre).match(/(\d+)\s*[.)]/); cible=num?`cg${num[1]}`:""; }
+    if(!cible && dansCg){ const num=String(a.titre||"").trim().match(/^(\d+)\s*[.)]/); if(num) cible=`cg${num[1]}`; }
+    if(cible && !pris.has(cible)){ a.id=cible; pris.add(cible); n++; }
+    dansCg=/^cg\d+$/i.test(String(a.id||""));
+  }
+  return n;
 }
 
