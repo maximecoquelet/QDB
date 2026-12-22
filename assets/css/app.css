@@ -1394,3 +1394,14 @@ body.density-compact .mission-table td{padding-top:6px;padding-bottom:6px}
 .client-cible{display:flex;align-items:baseline;gap:9px;flex-wrap:wrap;text-align:left;padding:8px 10px;border:1px solid var(--reglure);border-radius:6px;background:#fff;cursor:pointer;font:inherit}
 .client-cible:hover,.client-cible:focus{border-color:#C9622F;background:#FBF6F1;outline:none}
 .client-cible span{font-size:12px;color:#6B635C}
+
+/* v58.35 — pointage dans la colonne fixe des actions : la colonne des
+   boutons, collée à droite, recouvrait la case quand le tableau débordait. */
+.fj-actions-in{display:flex;align-items:center;justify-content:flex-end;gap:12px}
+.fj-table input.fj-case-pointe{width:18px;height:18px;margin:0;flex:0 0 auto;cursor:pointer;accent-color:#2f9e44}
+.fj-table th.fj-actions-pointe,.fj-table td.fj-actions-pointe{text-align:left}
+/* Onglet « Facturés » : la colonne Facturation (mm/aaaa) n'a pas besoin des
+   150 px réservés au nom de dossier dans les autres onglets. */
+.fj-table.fj-factures td:first-child{min-width:78px}
+.fj-table tr.fj-pointe>td.fj-actions{background:color-mix(in srgb,#2f9e44 13%,var(--surface,#fff))}
+@media (max-width:760px){ .fj-table input.fj-case-pointe{width:22px;height:22px} .fj-actions-in{justify-content:space-between} }
