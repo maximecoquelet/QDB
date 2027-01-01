@@ -10,7 +10,7 @@
    ====================================================================== */
 const SUPABASE_URL = "https://ueuhedaqpzxmjrcjktmw.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_QH-5FvLviSJJZD3Fne_CPQ_KeYWDrGm";
-const APP_VERSION = "58.35-interne";
+const APP_VERSION = "58.36-interne";
 const APP_BUILD_DATE = "2026-11-11";
 
 /* v54 — Lien d'invitation ou de réinitialisation reçu par e-mail.
@@ -222,8 +222,10 @@ const CAPACITES = { revisionDossiers:false, clientsEnTable:false };
 
 async function detecterCapacites(){
   if(!(SB && SB_USER)) return CAPACITES;
-  try{ const {error}=await SB.from("devis").select("rev").limit(1);   CAPACITES.revisionDossiers = !error; }catch(_){ CAPACITES.revisionDossiers=false; }
-  try{ const {error}=await SB.from("clients").select("id").limit(1);  CAPACITES.clientsEnTable   = !error; }catch(_){ CAPACITES.clientsEnTable=false; }
+  /* v58.36 : les deux sondes partent ensemble (une attente réseau au lieu de deux). */
+  const sonde=async q=>{ try{ const {error}=await q; return !error; }catch(_){ return false; } };
+  const [rev,cli]=await Promise.all([sonde(SB.from("devis").select("rev").limit(1)),sonde(SB.from("clients").select("id").limit(1))]);
+  CAPACITES.revisionDossiers=rev; CAPACITES.clientsEnTable=cli;
   return CAPACITES;
 }
 function socleIncomplet(){

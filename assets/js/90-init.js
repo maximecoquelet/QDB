@@ -1,7 +1,42 @@
-/* v55.9 — application installable : service de mise en cache (réseau
-   d'abord ; aucune donnée de dossier n'est conservée sur l'appareil). */
+/* v55.9 — application installable (aucune donnée de dossier n'est
+   conservée sur l'appareil). v58.36 : cache de version d'abord. */
 if("serviceWorker" in navigator && (location.protocol==="https:"||location.hostname==="localhost")){
-  window.addEventListener("load",()=>{ navigator.serviceWorker.register("sw.js").catch(()=>{}); });
+  /* v58.36 — l'application est servie depuis le cache de sa version (sw.js,
+     cache « serre-app-v<version> », même numéro que APP_VERSION).
+     La nouvelle version s'installe souvent pendant le chargement même de
+     la page, avant tout écouteur d'événement : on compare donc la version
+     de la page à celle du cache, au chargement puis à chaque changement.
+     - Application ouverte depuis moins de 20 s et rien en cours de saisie :
+       rechargement, une seule fois par version ;
+     - sinon : message invitant à recharger, sans rien interrompre.
+     Une application laissée en arrière-plan (téléphone) vérifie les mises
+     à jour à son retour au premier plan. */
+  const CACHE_PAGE="serre-app-v"+String(APP_VERSION).split("-")[0];
+  let MAJ_SIGNALEE=false;
+  const verifierVersion=async()=>{
+    try{
+      const noms=(await caches.keys()).filter(k=>k.startsWith("serre-app-v"));
+      if(!noms.length || noms.includes(CACHE_PAGE)) return;
+      const cible=noms.sort().pop();
+      const a=document.activeElement, saisie=!!a&&((/^(INPUT|TEXTAREA)$/.test(a.tagName)&&String(a.value||"").length>0)||(a.isContentEditable&&String(a.textContent||"").trim().length>0));
+      let dejaFait=false; try{ dejaFait=sessionStorage.getItem("serre:maj")===cible; }catch(_){}
+      if(performance.now()<20000 && !saisie && !dejaFait){
+        try{ sessionStorage.setItem("serre:maj",cible); }catch(_){}
+        location.reload();
+      }else if(!MAJ_SIGNALEE){ MAJ_SIGNALEE=true; toast("Une nouvelle version de l'application est installée : rechargez la page pour l'utiliser."); }
+    }catch(_){}
+  };
+  navigator.serviceWorker.addEventListener("controllerchange",()=>{ setTimeout(verifierVersion,300); });
+  window.addEventListener("load",()=>{
+    navigator.serviceWorker.register("sw.js").then(reg=>{
+      verifierVersion();
+      reg.addEventListener("updatefound",()=>{ const w=reg.installing; if(w) w.addEventListener("statechange",()=>{ if(w.state==="activated") setTimeout(verifierVersion,300); }); });
+      let dernier=Date.now();
+      document.addEventListener("visibilitychange",()=>{
+        if(document.visibilityState==="visible" && Date.now()-dernier>10*60*1000){ dernier=Date.now(); reg.update().catch(()=>{}); }
+      });
+    }).catch(()=>{});
+  });
 }
 /* ============================================================= départ */
 (async function init(){
@@ -21,14 +56,21 @@ if("serviceWorker" in navigator && (location.protocol==="https:"||location.hostn
   /* v50 : on interroge d'abord la base sur ce qu'elle sait faire. Tant que
      le script v50 n'a pas été exécuté, l'application fonctionne comme avant
      et le signale aux administrateurs. */
-  await detecterCapacites();
+  /* v58.36 — démarrage plus rapide (téléphone) : la facturation juridique et
+     les enregistrements se chargent pendant que l'on interroge la base sur
+     ses capacités puis que l'on lit les dossiers, au lieu de les précéder.
+     Ils n'utilisent pas les dossiers à ce stade ; l'écran n'est affiché
+     qu'une fois tout arrivé, comme avant. */
   /* v55 : écran de facturation juridique, affiché aux seuls comptes autorisés par la base. */
-  if(typeof fjInitialiser==="function") await fjInitialiser();
   /* v57 : enregistrements aux impôts, accès propre (facturation juridique ou liste dédiée). */
-  if(typeof enrInitialiser==="function") await enrInitialiser();
+  const modulesReserves=(async()=>{
+    if(typeof fjInitialiser==="function") await fjInitialiser();
+    if(typeof enrInitialiser==="function") await enrInitialiser();
+  })().catch(e=>console.warn("Modules réservés",e));
+  await detecterCapacites();
   /* v58.1 : Teams branché côté serveur ? (non bloquant) */
   if(typeof teamsVerifier==="function") teamsVerifier().then(p=>{ if(p&&st.view==="devis1") render(); });
-  const [cab,mod,lm,dev,cli,reg,ys,audit,trash,errors]=await Promise.all([S.get(K.cab,true),S.get(K.mod,true),S.get(K.lm,true),S.get(K.dev,true),S.get(K.cli,true),S.get(K.reg,true),S.get(K.ys,true),S.get(K.audit,true),S.get(K.trash,true),S.get(K.errors,true)]);
+  const [[cab,mod,lm,dev,cli,reg,ys,audit,trash,errors]]=await Promise.all([Promise.all([S.get(K.cab,true),S.get(K.mod,true),S.get(K.lm,true),S.get(K.dev,true),S.get(K.cli,true),S.get(K.reg,true),S.get(K.ys,true),S.get(K.audit,true),S.get(K.trash,true),S.get(K.errors,true)]),modulesReserves]);
   try{ if(cab) st.cab={...CAB_DEF,...JSON.parse(cab)}; }catch(e){}
   try{ if(mod) st.modeles=JSON.parse(mod)||[]; st.modeles.forEach(normalizeModelUx); }catch(e){}
   try{ if(lm) st.lettres=JSON.parse(lm)||[]; st.lettres.forEach(normalizeLetterUx); }catch(e){}
@@ -41,7 +83,9 @@ if("serviceWorker" in navigator && (location.protocol==="https:"||location.hostn
   try{ if(trash) st.trash=JSON.parse(trash)||[]; }catch(e){}
   try{ if(errors) st.errorLog=JSON.parse(errors)||[]; }catch(e){}
   installErrorMonitoring();
-  await loadStructuredLogs();
+  /* v58.36 : journaux d'audit et d'erreurs (écrans d'administration) lus
+     en arrière-plan, sans retarder l'ouverture. */
+  loadStructuredLogs().then(()=>{ if(DEMARRAGE_TERMINE && st.view==="reglages") render(); }).catch(()=>{});
   if(!String(st.ys.proxy||"").trim()) st.ys.proxy=DEFAULT_RENDER_PROXY;
   if(!ys && HAS_LOCAL){
     try{ const localYs=window.localStorage.getItem(K.ys); if(localYs){ st.ys={...st.ys,...JSON.parse(localYs)}; if(!SB_USER||canRole("admin")) await S.set(K.ys,JSON.stringify(st.ys),true); } }catch(e){}

@@ -602,15 +602,33 @@ function installErrorMonitoring(){
   window.addEventListener("unhandledrejection",e=>captureAppError(e.reason,"unhandledrejection"));
 }
 
+/* v58.36 : lecture en parallèle, et désormais en arrière-plan au démarrage.
+   Les entrées ajoutées localement pendant la lecture (migrations au
+   démarrage, premières actions) sont conservées en tête de liste. */
+function fusionnerJournal(base,locale,cle){
+  const vus=new Set(base.map(cle));
+  return [...(locale||[]).filter(x=>!vus.has(cle(x))),...base];
+}
 async function loadStructuredLogs(){
   if(!SB||!SB_USER)return;
+  const depuis=new Date(Date.now()-5*60*1000).toISOString();
+  const recents=l=>(l||[]).filter(x=>String(x?.at||"")>=depuis);
+  const locAudit=recents(st.auditLog), locErr=recents(st.errorLog);
+  const [a,e]=await Promise.all([
+    SB.from("serre_audit_log").select("id,created_at,actor_email,action,detail,entity_type,entity_id").order("created_at",{ascending:false}).limit(1000).then(r=>r,()=>({error:true})),
+    SB.from("serre_error_log").select("id,created_at,user_email,context,view_name,devis_id,message,stack").order("created_at",{ascending:false}).limit(300).then(r=>r,()=>({error:true}))
+  ]);
   try{
-    const {data,error}=await SB.from("serre_audit_log").select("id,created_at,actor_email,action,detail,entity_type,entity_id").order("created_at",{ascending:false}).limit(1000);
-    if(!error&&Array.isArray(data)&&data.length)st.auditLog=data.map(x=>({id:x.id,at:x.created_at,actor:x.actor_email||"Utilisateur",label:x.action||"",detail:x.detail||"",entity:x.entity_type||"",entityId:x.entity_id||""}));
+    if(!a.error&&Array.isArray(a.data)&&a.data.length){
+      const base=a.data.map(x=>({id:x.id,at:x.created_at,actor:x.actor_email||"Utilisateur",label:x.action||"",detail:x.detail||"",entity:x.entity_type||"",entityId:x.entity_id||""}));
+      st.auditLog=fusionnerJournal(base,locAudit,x=>`${String(x.at).slice(0,19)}|${x.label}|${x.actor}`).slice(0,1000);
+    }
   }catch(_){}
   try{
-    const {data,error}=await SB.from("serre_error_log").select("id,created_at,user_email,context,view_name,devis_id,message,stack").order("created_at",{ascending:false}).limit(300);
-    if(!error&&Array.isArray(data)&&data.length)st.errorLog=data.map(x=>({id:x.id,at:x.created_at,actor:x.user_email||"",context:x.context||"",view:x.view_name||"",devisId:x.devis_id||"",message:x.message||"",stack:x.stack||""}));
+    if(!e.error&&Array.isArray(e.data)&&e.data.length){
+      const base=e.data.map(x=>({id:x.id,at:x.created_at,actor:x.user_email||"",context:x.context||"",view:x.view_name||"",devisId:x.devis_id||"",message:x.message||"",stack:x.stack||""}));
+      st.errorLog=fusionnerJournal(base,locErr,x=>`${String(x.at).slice(0,19)}|${x.message}`).slice(0,300);
+    }
   }catch(_){}
 }
 /* v49.1 : l'écriture de la corbeille n'était pas attendue. Si elle

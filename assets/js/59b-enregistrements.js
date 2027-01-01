@@ -39,10 +39,11 @@ async function enrInitialiser(){
 async function enrCharger(){
   ENR.lignes=[]; ENR.table=false;
   if(!ENR.acces) return;
+  const sondeMode=(async()=>{ try{ const {error:e2}=await SB.from("enregistrements").select("mode_envoi").limit(1); return !e2; }catch(_){ return false; } })();
   const {data,error}=await SB.from("enregistrements").select("*").order("created_at",{ascending:true});
+  ENR.colonneMode=await sondeMode;
   if(error) return;
   ENR.table=true; ENR.lignes=data||[];
-  try{ const {error:e2}=await SB.from("enregistrements").select("mode_envoi").limit(1); ENR.colonneMode=!e2; }catch(_){ ENR.colonneMode=false; }
 }
 function enrVersBase(l){
   const num=v=>{ const n=fjMontant(v); return Number.isFinite(n)?n:null; };

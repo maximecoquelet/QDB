@@ -57,13 +57,11 @@ async function fjInitialiser(){
     const {data,error}=await SB.rpc("a_acces_facturation_juridique");
     if(error || data!==true) return;   /* fonction absente ou compte non autorisé : rien ne s'affiche */
     FJ.acces=true;
-    try{ const {error:e2}=await SB.from("facturation_juridique").select("ecarte").limit(1); FJ.colonneEcarte=!e2; }catch(_){ FJ.colonneEcarte=false; }
-    try{ const {error:e3}=await SB.from("facturation_juridique").select("etat,avancement,debours_jal").limit(1); FJ.colonneEtat=!e3; }catch(_){ FJ.colonneEtat=false; }
-    try{ const {error:e4}=await SB.from("facturation_juridique").select("client_id").limit(1); FJ.colonneClient=!e4; }catch(_){ FJ.colonneClient=false; }
-    try{ const {error:e5}=await SB.from("facturation_juridique").select("objet_facture").limit(1); FJ.colonneObjet=!e5; }catch(_){ FJ.colonneObjet=false; }
-    try{ const {error:e6}=await SB.from("facturation_juridique").select("pointe,pointe_par,pointe_le").limit(1); FJ.colonnePointe=!e6; }catch(_){ FJ.colonnePointe=false; }
-    await fjChargerReglages();
-    await fjCharger();
+    /* v58.36 : sondes de colonnes, réglages et lignes chargés ensemble
+       (une attente réseau au lieu de sept, sensible sur téléphone). */
+    const sonde=async cols=>{ try{ const {error}=await SB.from("facturation_juridique").select(cols).limit(1); return !error; }catch(_){ return false; } };
+    const [c2,c3,c4,c5,c6]=await Promise.all([sonde("ecarte"),sonde("etat,avancement,debours_jal"),sonde("client_id"),sonde("objet_facture"),sonde("pointe,pointe_par,pointe_le"),fjChargerReglages(),fjCharger()]);
+    FJ.colonneEcarte=c2; FJ.colonneEtat=c3; FJ.colonneClient=c4; FJ.colonneObjet=c5; FJ.colonnePointe=c6;
     const n=await fjSynchroniser();
     if(n) setTimeout(()=>toast(`Facturation juridique : ${n} dossier(s) validé(s) transféré(s) automatiquement.`),1200);
   }catch(_){ FJ.acces=false; }

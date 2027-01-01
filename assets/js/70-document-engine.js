@@ -557,7 +557,10 @@ function approvalSectionHTML(titre,boxes){
 /* Injection dans la page : l'apercu ecran et le PDF partagent exactement la meme feuille. */
 (function injecteCharte(){
   if(!document.getElementById("doc-fonts")){
-    const l=document.createElement("link"); l.id="doc-fonts"; l.rel="stylesheet"; l.href=DOC_FONTS_HREF;
+    /* v58.36 : dans l'application, polices servies localement (mises en
+       cache avec l'application) ; DOC_FONTS_HREF reste utilisé pour les
+       documents exportés hors de l'application. */
+    const l=document.createElement("link"); l.id="doc-fonts"; l.rel="stylesheet"; l.href="assets/fonts/polices.css";
     document.head.appendChild(l);
   }
   if(!document.getElementById("doc-charte")){
