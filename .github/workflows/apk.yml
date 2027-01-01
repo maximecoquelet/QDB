@@ -1,0 +1,105 @@
+# Fabrication de l'APK Android de QDB (Trusted Web Activity, Bubblewrap).
+# Voir android/LISEZMOI.md.
+name: APK Android
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ccr-01f4abc1-558887, "claude/apk-**"]
+    paths:
+      - "android/**"
+      - ".github/workflows/apk.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+      KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Outils Android et Bubblewrap
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          npm install -g @bubblewrap/cli@1
+          mkdir -p ~/.bubblewrap
+          printf '{"jdkPath":"%s","androidSdkPath":"%s"}\n' "$JAVA_HOME" "$ANDROID_HOME" > ~/.bubblewrap/config.json
+
+      - name: Clé de signature
+        id: cle
+        working-directory: android
+        run: |
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASSWORD" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > serre-qdb.keystore
+            echo "officielle=true" >> "$GITHUB_OUTPUT"
+            PW="$KEYSTORE_PASSWORD"
+          else
+            echo "::warning::Secrets ANDROID_KEYSTORE_* absents : APK de TEST signé avec une clé provisoire (pas de Release)."
+            PW=$(openssl rand -hex 16)
+            keytool -genkeypair -keystore serre-qdb.keystore -alias serre-qdb -keyalg RSA -keysize 2048 -validity 30 \
+              -storepass "$PW" -keypass "$PW" -dname "CN=Test QDB" > /dev/null 2>&1
+            echo "officielle=false" >> "$GITHUB_OUTPUT"
+          fi
+          echo "::add-mask::$PW"
+          echo "PW=$PW" >> "$GITHUB_ENV"
+
+      - name: Numéro de version
+        working-directory: android
+        run: |
+          # versionCode croissant obligatoire pour mettre à jour un APK installé.
+          CODE=$(( 100 + GITHUB_RUN_NUMBER ))
+          NOM="1.0.${GITHUB_RUN_NUMBER}"
+          jq --argjson c "$CODE" --arg n "$NOM" '.appVersionCode=$c | .appVersionName=$n | .appVersion=$n' twa-manifest.json > t.json && mv t.json twa-manifest.json
+          echo "NOM=$NOM" >> "$GITHUB_ENV"
+
+      - name: Projet Android
+        working-directory: android
+        run: bubblewrap update --skipVersionUpgrade --manifest=./twa-manifest.json
+
+      - name: Fabrication
+        working-directory: android
+        env:
+          BUBBLEWRAP_KEYSTORE_PASSWORD: ${{ env.PW }}
+          BUBBLEWRAP_KEY_PASSWORD: ${{ env.PW }}
+        run: |
+          bubblewrap build --skipPwaValidation --manifest=./twa-manifest.json
+          ls -la *.apk *.aab
+          mkdir -p ../sortie
+          SUFFIXE=$([ "${{ steps.cle.outputs.officielle }}" = "true" ] && echo "" || echo "-TEST")
+          cp app-release-signed.apk "../sortie/SERRE-QDB-${NOM}${SUFFIXE}.apk"
+          if [ -f app-release-bundle.aab ]; then cp app-release-bundle.aab "../sortie/SERRE-QDB-${NOM}${SUFFIXE}.aab"; fi
+          keytool -printcert -jarfile app-release-signed.apk | grep -i sha256 || true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SERRE-QDB-${{ env.NOM }}
+          path: sortie/*
+          retention-days: 30
+
+      - name: Publication (Releases)
+        if: steps.cle.outputs.officielle == 'true' && github.ref_name == 'ccr-01f4abc1-558887'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "apk-v${NOM}" sortie/* \
+            --title "APK Android ${NOM}" \
+            --notes "Application Android de QDB (emballage du site https://serre-devis.netlify.app). Installer le fichier .apk sur le téléphone ; les mises à jour du site sont automatiques. Le fichier .aab sert à une éventuelle publication sur le Play Store." \
+            --target "${GITHUB_SHA}"

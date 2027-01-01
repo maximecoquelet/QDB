@@ -1,0 +1,10 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "fr.cabinetserre.qdb",
+      "sha256_cert_fingerprints": ["EA:9E:1A:1E:A4:0E:07:F6:60:FF:81:2A:65:63:CD:9E:9A:D9:5B:D3:65:06:2E:74:CF:C0:F4:A1:8D:D9:54:26"]
+    }
+  }
+]
