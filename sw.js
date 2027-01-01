@@ -23,7 +23,7 @@
    Les données (Supabase) et le service Render ne passent JAMAIS par ce
    cache : aucune donnée de dossier n'est stockée sur l'appareil.
    ===================================================================== */
-const CACHE = "serre-app-v58.37";
+const CACHE = "serre-app-v58.38";
 
 /* Fichiers chargés à chaque ouverture. Les bibliothèques lourdes utilisées
    à la demande (Excel, PDF) sont mises en cache à leur premier usage. */

@@ -10,7 +10,7 @@
    ====================================================================== */
 const SUPABASE_URL = "https://ueuhedaqpzxmjrcjktmw.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_QH-5FvLviSJJZD3Fne_CPQ_KeYWDrGm";
-const APP_VERSION = "58.37-interne";
+const APP_VERSION = "58.38-interne";
 const APP_BUILD_DATE = "2026-11-11";
 
 /* v54 — Lien d'invitation ou de réinitialisation reçu par e-mail.
@@ -219,7 +219,7 @@ const MSG_LECTURE_SEULE = "Session en lecture seule : les données n'ont pas pu 
    · Écritures ciblées — on n'enregistre que ce qui a changé, jamais
      tout le portefeuille d'un coup depuis la mémoire de l'onglet.
    ===================================================================== */
-const CAPACITES = { revisionDossiers:false, clientsEnTable:false, resumeDossiers:false };
+const CAPACITES = { revisionDossiers:false, clientsEnTable:false, resumeDossiers:false, figesPartages:false };
 
 /* =====================================================================
    v58.37 — DÉMARRAGE ALLÉGÉ
@@ -240,7 +240,10 @@ const REPERE_ALLEGE = "__SERRE_ALLEGE__";
 const DEVIS_ALLEGES = new Set();
 const HYDRATATIONS = new Map();
 const estAllege = d => !!d && DEVIS_ALLEGES.has(d.id);
+/* v58.38 : modèle / trame figés remplacés par leur empreinte dans la vue. */
+const estRefFige = x => !!x && typeof x==="object" && !Array.isArray(x) && typeof x.__fige==="string" && Object.keys(x).length===1;
 function contientRepere(d){
+  if(estRefFige(d?.frozenModel) || estRefFige(d?.frozenLetter)) return true;
   const f=d?.frozenDocs;
   if(f && typeof f==="object" && Object.values(f).some(v=>v===REPERE_ALLEGE)) return true;
   return Array.isArray(d?.versions) && d.versions.some(v=>v&&v.allege);
@@ -310,8 +313,8 @@ async function detecterCapacites(){
   if(!(SB && SB_USER)) return CAPACITES;
   /* v58.36 : les deux sondes partent ensemble (une attente réseau au lieu de deux). */
   const sonde=async q=>{ try{ const {error}=await q; return !error; }catch(_){ return false; } };
-  const [rev,cli,resume]=await Promise.all([sonde(SB.from("devis").select("rev").limit(1)),sonde(SB.from("clients").select("id").limit(1)),sonde(SB.from("devis_resume").select("id,allege").limit(1))]);
-  CAPACITES.revisionDossiers=rev; CAPACITES.clientsEnTable=cli; CAPACITES.resumeDossiers=rev&&resume;
+  const [rev,cli,resume,figes]=await Promise.all([sonde(SB.from("devis").select("rev").limit(1)),sonde(SB.from("clients").select("id").limit(1)),sonde(SB.from("devis_resume").select("id,allege").limit(1)),sonde(SB.from("devis_figes").select("empreinte").limit(1))]);
+  CAPACITES.revisionDossiers=rev; CAPACITES.clientsEnTable=cli; CAPACITES.resumeDossiers=rev&&resume; CAPACITES.figesPartages=rev&&resume&&figes;
   return CAPACITES;
 }
 function socleIncomplet(){
@@ -349,11 +352,36 @@ const S = {
         if(k==="cab:devis"){
           if(CAPACITES.resumeDossiers){
             /* v58.37 : portefeuille sans les copies des documents. */
-            const {data,error}=await SB.from("devis_resume").select("id,data,created_at,rev,allege").order("created_at",{ascending:false});
-            if(error) throw error;
+            const [res,fig]=await Promise.all([
+              SB.from("devis_resume").select("id,data,created_at,rev,allege").order("created_at",{ascending:false}),
+              CAPACITES.figesPartages?SB.from("devis_figes").select("empreinte,contenu"):Promise.resolve({data:[],error:null})
+            ]);
+            if(res.error) throw res.error;
+            if(fig.error) throw fig.error;
+            const data=res.data||[];
+            /* v58.38 : chaque modèle / trame figé(e) distinct(e) n'est lu(e)
+               qu'une fois ; on le remet dans chaque dossier avant tout calcul.
+               Une empreinte inconnue (dossier signé entre les deux lectures)
+               fait relire ce dossier en entier. */
+            const figes=new Map((fig.data||[]).map(r=>[r.empreinte,r.contenu]));
+            const aRelire=[];
+            for(const r of data){
+              const d=r.data||{};
+              for(const cle of ["frozenModel","frozenLetter"]){
+                if(!estRefFige(d[cle])) continue;
+                if(figes.has(d[cle].__fige)) d[cle]=figes.get(d[cle].__fige);
+                else { aRelire.push(r); break; }
+              }
+            }
+            if(aRelire.length){
+              const {data:complets,error:e3}=await SB.from("devis").select("id,data,rev").in("id",aRelire.map(r=>r.id));
+              if(e3) throw e3;
+              const parId=new Map((complets||[]).map(c=>[c.id,c]));
+              for(const r of aRelire){ const c=parId.get(r.id); if(!c) throw new Error("dossier "+r.id+" illisible"); r.data=c.data; r.rev=c.rev; r.allege=false; }
+            }
             DEVIS_ALLEGES.clear();
-            for(const r of data||[]) if(r.allege) DEVIS_ALLEGES.add(r.data?.id||r.id);
-            return JSON.stringify((data||[]).map(r=>({...r.data,rev:r.rev})));
+            for(const r of data) if(r.allege) DEVIS_ALLEGES.add(r.data?.id||r.id);
+            return JSON.stringify(data.map(r=>({...r.data,rev:r.rev})));
           }
           const cols=CAPACITES.revisionDossiers?"data,created_at,rev":"data,created_at";
           const {data,error}=await SB.from("devis").select(cols).order("created_at",{ascending:false});
