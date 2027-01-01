@@ -316,6 +316,8 @@ function toolsContent(){
       ${dups.length?`<div style="margin-top:16px"><h3>Doublons SIREN</h3>${dups.map(g=>`<div class="trash-item"><div><b>${esc(g.siren)}</b><div class="hint">${g.clients.map(c=>c.raison||"Sans nom").join(" · ")}</div></div><button class="btn sm" data-act="mergeDuplicateGroup" data-siren="${g.siren}">Fusionner</button></div>`).join("")}</div>`:""}</div></div>`;
   }
   if(tab==="trash"){
+    if(!CORBEILLE_CHARGEE){ assurerCorbeille().then(()=>render()).catch(e=>toast("Corbeille indisponible : "+e.message,true));
+      return `<div class="card"><div class="hd">Corbeille</div><div class="bd"><div class="hint">Chargement de la corbeille…</div></div></div>`; }
     return `<div class="card"><div class="hd">Corbeille <span class="spacer"></span><span class="tag gris">${st.trash.length}</span></div><div class="bd">${st.trash.length?st.trash.map(x=>`<div class="trash-item"><div><b>${esc(x.label||x.type)}</b><div class="hint">${esc(x.type)} · supprimé ${dateTimeFR(x.deletedAt)} par ${esc(x.deletedBy||"")}</div></div><button class="btn sm" data-act="trashRestore" data-id="${x.id}">Restaurer</button></div>`).join(""):`<div class="empty-state"><b>Corbeille vide</b><small>Les devis, modèles, lettres, sections, prestations et clauses supprimés apparaîtront ici.</small></div>`}</div></div>`;
   }
   if(tab==="audit"){

@@ -713,6 +713,13 @@ function bind(){
          reprendre la main sur le dossier. */
       if(st.view==="devis1"&&isDevisLocked(curDev())&&!lockedAllowed.has(act)){ proposerDeblocage(); return; }
       if(!ACTS[act]) return;
+      /* v58.37 : toute action sur un dossier allégé attend d'abord ses
+         documents archivés (en pratique déjà relus à l'ouverture). */
+      const dossierCourant=st.view==="devis1"?curDev():null;
+      if(estAllege(dossierCourant)){
+        hydraterDevis([dossierCourant]).then(()=>f(e)).catch(err=>toast("Le dossier n'a pas pu être chargé en entier : "+(err?.message||err)+" — réessayez.",true));
+        return;
+      }
       if(LONG_ACTS.has(act)) return runBusyAction(act,()=>ACTS[act](el));
       return ACTS[act](el); };
     if(el.tagName==="INPUT"&&el.type!=="checkbox") el.onchange=f;

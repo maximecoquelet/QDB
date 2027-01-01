@@ -104,6 +104,7 @@ function auteurEnteteHTML(d){
 }
 VIEWS.devis1 = () => {
   const d=curDev(); if(!d){ st.view="devis"; return VIEWS.devis(); }
+  demanderDevisComplet(d);   /* v58.37 : documents archivés relus en arrière-plan */
   const m=modOf(d), tt=totaux(d,m), ws=workflowStatut(d);
   if(st.tab==="accept"&&!tabsDossier(d).some(t=>t[0]==="accept")) st.tab="client";
   const corps = st.tab==="accept"?tabAccept(d):st.tab==="client"?tabClient(d):st.tab==="quest"?tabQuest(d,m):st.tab==="doc"?tabDoc(d,m):st.tab==="honoraires"?tabHonoraires(d,m):tabSign(d,m);

@@ -10,7 +10,7 @@
    ====================================================================== */
 const SUPABASE_URL = "https://ueuhedaqpzxmjrcjktmw.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_QH-5FvLviSJJZD3Fne_CPQ_KeYWDrGm";
-const APP_VERSION = "58.36-interne";
+const APP_VERSION = "58.37-interne";
 const APP_BUILD_DATE = "2026-11-11";
 
 /* v54 — Lien d'invitation ou de réinitialisation reçu par e-mail.
@@ -167,6 +167,7 @@ function workflowStatut(d){
   return d?.statut||"brouillon";
 }
 function devisRow(d){
+  if(estAllege(d)||contientRepere(d)) throw new Error(`Dossier ${d.ref||d.id} incomplet : enregistrement refusé pour ne pas effacer les documents archivés. Rechargez la page.`);
   const ms=manualSignState(d.manualSign);
   return {
     id:d.id, reference:d.ref||null, reference_lm:hasLettreMission(d)?(d.refLm||null):null,
@@ -218,14 +219,99 @@ const MSG_LECTURE_SEULE = "Session en lecture seule : les données n'ont pas pu 
    · Écritures ciblées — on n'enregistre que ce qui a changé, jamais
      tout le portefeuille d'un coup depuis la mémoire de l'onglet.
    ===================================================================== */
-const CAPACITES = { revisionDossiers:false, clientsEnTable:false };
+const CAPACITES = { revisionDossiers:false, clientsEnTable:false, resumeDossiers:false };
+
+/* =====================================================================
+   v58.37 — DÉMARRAGE ALLÉGÉ
+   ---------------------------------------------------------------------
+   Si la vue `devis_resume` existe (script v58-demarrage-allege.sql), le
+   portefeuille est lu sans les copies HTML des documents transmis et
+   signés : `frozenDocs` porte un repère à la place de chaque document
+   non vide, et chaque version archivée perd `docs`/`model`/`letter`
+   (elle porte `allege: true`). `frozenModel` et `frozenLetter` restent
+   lus : les montants des dossiers signés en dépendent.
+
+   Règle de sûreté : un dossier allégé est TOUJOURS complété depuis la
+   table `devis` avant d'être enregistré (upsertDevis, upsertDevisMany) ;
+   si la relecture échoue, l'enregistrement est refusé. `devisRow`
+   refuse en dernier recours toute ligne qui contiendrait un repère.
+   ===================================================================== */
+const REPERE_ALLEGE = "__SERRE_ALLEGE__";
+const DEVIS_ALLEGES = new Set();
+const HYDRATATIONS = new Map();
+const estAllege = d => !!d && DEVIS_ALLEGES.has(d.id);
+function contientRepere(d){
+  const f=d?.frozenDocs;
+  if(f && typeof f==="object" && Object.values(f).some(v=>v===REPERE_ALLEGE)) return true;
+  return Array.isArray(d?.versions) && d.versions.some(v=>v&&v.allege);
+}
+/* Reporte dans `d` (allégé, éventuellement modifié depuis) les copies
+   conservées dans la version complète `complet`, sans toucher à ce qui a
+   changé localement. */
+function completerDevis(d,complet){
+  if(!d||!complet) return;
+  if(d.frozenDocs && typeof d.frozenDocs==="object"){
+    const src=(complet.frozenAt===d.frozenAt && complet.frozenDocs && typeof complet.frozenDocs==="object")?complet.frozenDocs:{};
+    const f={...d.frozenDocs};
+    for(const k of Object.keys(f)) if(f[k]===REPERE_ALLEGE) f[k]=typeof src[k]==="string"?src[k]:"";
+    d.frozenDocs=f;
+  }
+  if(Array.isArray(d.versions)){
+    const distantes=Array.isArray(complet.versions)?complet.versions.filter(Boolean):[];
+    d.versions=d.versions.map(v=>{
+      if(!v||!v.allege) return v;
+      const r=distantes.find(x=>x.n===v.n&&x.type===v.type&&x.at===v.at)||distantes.find(x=>x.n===v.n&&x.type===v.type);
+      const w={...v}; delete w.allege;
+      if(r){ if(r.docs!==undefined) w.docs=r.docs; if(r.model!==undefined) w.model=r.model; if(r.letter!==undefined) w.letter=r.letter; }
+      else w.elaguee=true;
+      return w;
+    });
+  }
+}
+/* Complète les dossiers allégés de la liste (une requête par lot de 40). */
+async function hydraterDevis(liste){
+  const cibles=(liste||[]).filter(estAllege);
+  if(!cibles.length) return true;
+  if(!(SB && SB_USER)) throw new Error("Dossier incomplet hors connexion.");
+  const attente=[], aLire=[];
+  for(const d of cibles){ if(HYDRATATIONS.has(d.id)) attente.push(HYDRATATIONS.get(d.id)); else aLire.push(d); }
+  for(let i=0;i<aLire.length;i+=40){
+    const lot=aLire.slice(i,i+40);
+    const p=(async()=>{
+      const {data,error}=await SB.from("devis").select("id,data").in("id",lot.map(d=>d.id));
+      if(error) throw error;
+      const parId=new Map((data||[]).map(r=>[r.id,r.data]));
+      for(const d of lot){
+        if(!parId.has(d.id)) throw new Error(`Dossier ${d.ref||d.id} introuvable en base.`);
+        completerDevis(d,parId.get(d.id));
+        if(contientRepere(d)) throw new Error(`Dossier ${d.ref||d.id} : copies des documents non relues.`);
+        /* S.set(K.dev,…) travaille sur des copies : l'objet du portefeuille
+           est complété lui aussi. */
+        const o=(typeof st!=="undefined"&&Array.isArray(st.devis))?st.devis.find(x=>x&&x.id===d.id):null;
+        if(o && o!==d){ completerDevis(o,parId.get(d.id)); }
+        DEVIS_ALLEGES.delete(d.id);
+      }
+    })();
+    for(const d of lot) HYDRATATIONS.set(d.id,p);
+    p.finally(()=>{ for(const d of lot) if(HYDRATATIONS.get(d.id)===p) HYDRATATIONS.delete(d.id); }).catch(()=>{});
+    attente.push(p);
+  }
+  await Promise.all(attente);
+  return true;
+}
+/* À l'ouverture d'un dossier : complète en arrière-plan, puis réaffiche. */
+function demanderDevisComplet(d){
+  if(!estAllege(d) || HYDRATATIONS.has(d.id)) return;
+  hydraterDevis([d]).then(()=>{ if(typeof render==="function") render(); })
+    .catch(e=>{ console.warn("Relecture du dossier complet impossible",e); });
+}
 
 async function detecterCapacites(){
   if(!(SB && SB_USER)) return CAPACITES;
   /* v58.36 : les deux sondes partent ensemble (une attente réseau au lieu de deux). */
   const sonde=async q=>{ try{ const {error}=await q; return !error; }catch(_){ return false; } };
-  const [rev,cli]=await Promise.all([sonde(SB.from("devis").select("rev").limit(1)),sonde(SB.from("clients").select("id").limit(1))]);
-  CAPACITES.revisionDossiers=rev; CAPACITES.clientsEnTable=cli;
+  const [rev,cli,resume]=await Promise.all([sonde(SB.from("devis").select("rev").limit(1)),sonde(SB.from("clients").select("id").limit(1)),sonde(SB.from("devis_resume").select("id,allege").limit(1))]);
+  CAPACITES.revisionDossiers=rev; CAPACITES.clientsEnTable=cli; CAPACITES.resumeDossiers=rev&&resume;
   return CAPACITES;
 }
 function socleIncomplet(){
@@ -261,9 +347,18 @@ const S = {
     if(sh && SB && SB_USER){
       try{
         if(k==="cab:devis"){
+          if(CAPACITES.resumeDossiers){
+            /* v58.37 : portefeuille sans les copies des documents. */
+            const {data,error}=await SB.from("devis_resume").select("id,data,created_at,rev,allege").order("created_at",{ascending:false});
+            if(error) throw error;
+            DEVIS_ALLEGES.clear();
+            for(const r of data||[]) if(r.allege) DEVIS_ALLEGES.add(r.data?.id||r.id);
+            return JSON.stringify((data||[]).map(r=>({...r.data,rev:r.rev})));
+          }
           const cols=CAPACITES.revisionDossiers?"data,created_at,rev":"data,created_at";
           const {data,error}=await SB.from("devis").select(cols).order("created_at",{ascending:false});
           if(error) throw error;
+          DEVIS_ALLEGES.clear();
           return JSON.stringify((data||[]).map(r=>CAPACITES.revisionDossiers?{...r.data,rev:r.rev}:r.data));
         }
         if(k==="cab:clients" && CAPACITES.clientsEnTable){
@@ -323,6 +418,7 @@ const S = {
     if(MODE_LECTURE_SEULE){ toast(MSG_LECTURE_SEULE,true); return false; }
     if(!(SB && SB_USER)) return this.set("cab:devis",JSON.stringify(st.devis),true);
     try{
+      await hydraterDevis([d]);   /* v58.37 : jamais d'écriture d'un dossier allégé */
       if(!CAPACITES.revisionDossiers){
         const {error}=await SB.from("devis").upsert(devisRow(d),{onConflict:"id"});
         if(error) throw error;
@@ -361,6 +457,7 @@ const S = {
     if(!arr.length) return true;
     if(!(SB && SB_USER)) return this.set(K.dev,JSON.stringify(st.devis),false);
     try{
+      await hydraterDevis(arr);   /* v58.37 : jamais d'écriture d'un dossier allégé */
       const lignes=arr.map(d=>CAPACITES.revisionDossiers?{...devisRow(d),rev:(+d.rev||0)+1}:devisRow(d));
       const {data,error}=await SB.from("devis").upsert(lignes,{onConflict:"id"}).select("id,rev");
       if(error) throw error;

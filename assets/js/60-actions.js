@@ -335,7 +335,7 @@ const ACTS = {
     setTimeout(()=>URL.revokeObjectURL(a.href),1200);
     auditGlobal("Export du chiffre d'affaires",`${r.nbSignes} dossier(s) sign\u00e9(s)`,"ca","");
   },
-  bulkExport(){const rows=st.devis.filter(d=>st.bulkIds.includes(d.id));if(!rows.length)return;const data={format:"serre-selection",exporteLe:nowISO(),devis:rows,clients:st.clients.filter(c=>rows.some(d=>d.clientId===c.id))};const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:"application/json"}));a.download=`serre-selection-${today()}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1200);auditGlobal("Export en lot",`${rows.length} dossier(s)`,"devis","");},
+  async bulkExport(){const rows=st.devis.filter(d=>st.bulkIds.includes(d.id));if(!rows.length)return;try{await hydraterDevis(rows);}catch(e){toast("Export impossible : "+(e?.message||e),true);return;}const data={format:"serre-selection",exporteLe:nowISO(),devis:rows,clients:st.clients.filter(c=>rows.some(d=>d.clientId===c.id))};const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:"application/json"}));a.download=`serre-selection-${today()}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1200);auditGlobal("Export en lot",`${rows.length} dossier(s)`,"devis","");},
 
   /* création de dossier */
   async createRneSearch(){
@@ -496,6 +496,7 @@ const ACTS = {
     if(!canRole("manager")){toast("Action réservée à un manager / associé.",true);return;}
     const id=el.dataset.client, c=st.clients.find(x=>x.id===id);
     if(!c?.archive){toast("Seuls les clients archivés peuvent être supprimés définitivement.",true);return;}
+    try{ await assurerCorbeille(); }catch(e){ toast("Corbeille indisponible : "+e.message+". Rien n'a été supprimé.",true); return; }
     const linkedTrash=x=>(x.type==="client"&&x.data?.id===id)||(x.type==="devis"&&x.data?.clientId===id);
     const dossiers=st.devis.filter(d=>d.clientId===id);
     const trashCount=st.trash.filter(linkedTrash).length;
@@ -590,8 +591,9 @@ const ACTS = {
     setTimeout(()=>URL.revokeObjectURL(url),60000);
     auditGlobal("Version archivée consultée",`${v.ref||d.ref||""} · version ${v.n} · ${type==="lm"?"lettre":"devis"}`,"devis",d.id);
   },
-  async devDel(){ const d=curDev(); if(!d)return; if(!await askConfirm("Mettre le devis à la corbeille","Le devis sera retiré du portefeuille mais pourra être restauré depuis Administration > Outils internes.",{confirmLabel:"Mettre à la corbeille",danger:true})) return; const id=d.id; if(!await trashPush("devis",d,d.client?.raison||d.ref||"Devis")){ toast("Mise à la corbeille impossible : rien n'a été supprimé.",true); return; } st.devis=st.devis.filter(x=>x.id!==id); st.id=null; st.view="devis"; await S.removeDevis(id); render(); },
+  async devDel(){ const d=curDev(); if(!d)return; try{ await hydraterDevis([d]); }catch(e){ toast("Suppression impossible : dossier non chargé en entier ("+(e?.message||e)+").",true); return; } if(!await askConfirm("Mettre le devis à la corbeille","Le devis sera retiré du portefeuille mais pourra être restauré depuis Administration > Outils internes.",{confirmLabel:"Mettre à la corbeille",danger:true})) return; const id=d.id; if(!await trashPush("devis",d,d.client?.raison||d.ref||"Devis")){ toast("Mise à la corbeille impossible : rien n'a été supprimé.",true); return; } st.devis=st.devis.filter(x=>x.id!==id); st.id=null; st.view="devis"; await S.removeDevis(id); render(); },
   async devDelList(el){ const id=el.dataset.id, d=st.devis.find(x=>x.id===id); if(!d) return;
+    try{ await hydraterDevis([d]); }catch(e){ toast("Suppression impossible : dossier non chargé en entier ("+(e?.message||e)+").",true); return; }
     const nom=d.client?.raison?` « ${d.client.raison} »`:"";
     if(!await askConfirm("Mettre le devis à la corbeille",`Retirer ce devis${nom} du portefeuille ? Il restera restaurable depuis les outils internes.`,{confirmLabel:"Mettre à la corbeille",danger:true})) return;
     if(!await trashPush("devis",d,d.client?.raison||d.ref||"Devis")){ toast("Mise à la corbeille impossible : rien n'a été supprimé.",true); return; } st.devis=st.devis.filter(x=>x.id!==id); if(st.id===id) st.id=null;
@@ -844,6 +846,9 @@ const ACTS = {
     st.cab={...CAB_DEF,...garder}; saveCab(); render(); toast("Informations SERRE 2026 réappliquées.");
   },
   async exportData(){
+    /* v58.37 : la sauvegarde contient les dossiers complets et la corbeille. */
+    try{ await Promise.all([hydraterDevis(st.devis),assurerCorbeille()]); }
+    catch(e){ toast("Sauvegarde impossible : lecture complète des données en échec ("+(e?.message||e)+").",true); return; }
     const data=buildBackupData(),raw=JSON.stringify(data,null,2),hash=await sha256Text(raw);
     data.checksum=hash;const finalRaw=JSON.stringify(data,null,2);
     const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([finalRaw],{type:"application/json"}));a.download=`serre-sauvegarde-complete-${today()}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);auditGlobal("Sauvegarde complète exportée",`${Math.round(finalRaw.length/1024)} Ko · ${st.devis.length} devis`,"sauvegarde","");toast("Sauvegarde complète exportée.");
@@ -861,7 +866,7 @@ const ACTS = {
       const msg=`Sauvegarde du ${incoming.date}\n\nÉtat actuel → sauvegarde :\nClients : ${current.clients} → ${incoming.clients}\nDevis : ${current.devis} → ${incoming.devis}\nModèles : ${current.modeles} → ${incoming.modeles}\nLettres : ${current.lettres} → ${incoming.lettres}\nAudit : ${current.audit} → ${incoming.audit}\nCorbeille : ${current.corbeille} → ${incoming.corbeille}\n\nUne sauvegarde de l'état actuel est recommandée avant de poursuivre.`;
       if(!await askConfirm("Aperçu avant restauration",msg,{confirmLabel:"Restaurer cette sauvegarde"})){el.value="";return;}
       st.cab={...CAB_DEF,...(data.cabinet||{})};st.modeles=data.modeles;st.modeles.forEach(normalizeModelUx);st.lettres=data.lettres;st.lettres.forEach(normalizeLetterUx);st.devis=data.devis;st.clients=Array.isArray(data.clients)?data.clients:[];st.settings={...SETTINGS_DEFAULT,...(data.reglages||{})};delete st.settings.userRoles;
-      st.auditLog=Array.isArray(data.auditLog)?data.auditLog:[];st.trash=Array.isArray(data.trash)?data.trash:[];st.errorLog=Array.isArray(data.errorLog)?data.errorLog:[];if(data.yousign)st.ys={...st.ys,...data.yousign};
+      st.auditLog=Array.isArray(data.auditLog)?data.auditLog:[];corbeilleRemplacee(data.trash);DEVIS_ALLEGES.clear();st.errorLog=Array.isArray(data.errorLog)?data.errorLog:[];if(data.yousign)st.ys={...st.ys,...data.yousign};
       if(!st.lettres.length)st.lettres=[lettreDef()];
       let importedSerre=st.lettres.find(x=>x.sourceVersion===LM_VERSION&&x.statut==="publie");if(!importedSerre){importedSerre=lettreDef("BIC — SERRE (OEC 2025)");st.lettres.push(importedSerre);}
       if(!st.modeles.length){const m=modeleBIC();m.lmId=importedSerre.id;st.modeles=[m];}
@@ -944,7 +949,7 @@ const ACTS = {
   },
   toolsTab(el){st.toolsTab=el.dataset.tab||"health";render();},
   /* v49 — la corbeille était enfouie dans Administration > Outils internes. */
-  ouvrirCorbeille(){st.view="outils";st.toolsTab="trash";render();},
+  ouvrirCorbeille(){st.view="outils";st.toolsTab="trash";render();},   /* v58.37 : la vue charge la corbeille */
   toolOpenDevis(el){st.id=el.dataset.id;st.view="devis1";st.tab=rememberedTab(st.id);render();},
   toolOpenModel(el){st.modId=el.dataset.id;st.view="modeles";st.secId=null;st.itemId=null;render();},
   async healthCheck(){
@@ -992,6 +997,7 @@ const ACTS = {
     await Promise.all([saveClients(),saveDevisCibles(dossiersFusionnes)]);render();toast("Fusion terminée.");
   },
   async trashRestore(el){
+    try{ await assurerCorbeille(); }catch(e){ toast("Corbeille indisponible : "+e.message,true); return; }
     const i=st.trash.findIndex(x=>x.id===el.dataset.id);if(i<0)return;const x=st.trash[i],d=JSON.parse(JSON.stringify(x.data||{}));
     try{
       if(x.type==="devis"){ensureInternalState(d);if(st.devis.some(z=>z.id===d.id))d.id=uid();st.devis.unshift(d);await S.upsertDevis(d);}
@@ -1019,7 +1025,7 @@ const ACTS = {
   },
   async errorsClear(){if(!await askConfirm("Vider le journal local","Les erreurs stockées dans l'application seront supprimées. Les éventuelles lignes du journal SQL ne sont pas effacées.",{confirmLabel:"Vider"}))return;st.errorLog=[];await S.set(K.errors,JSON.stringify([]),true);render();},
   async backupSelfTest(){
-    try{const data=buildBackupData(),raw=JSON.stringify(data),copy=JSON.parse(raw),sum=backupSummary(copy),hash=await sha256Text(raw);if(copy.format!=="grille-mission"||sum.devis!==st.devis.length)throw new Error("Le contrôle de cohérence a échoué.");auditGlobal("Test de sauvegarde à blanc réussi",`${Math.round(raw.length/1024)} Ko · SHA-256 ${hash.slice(0,16)}…`,"sauvegarde","");modal("Test de sauvegarde réussi",`<div class="notice vert"><b>Export sérialisé et relu correctement.</b></div><table><tr><td>Clients</td><td class="r">${sum.clients}</td></tr><tr><td>Devis</td><td class="r">${sum.devis}</td></tr><tr><td>Modèles</td><td class="r">${sum.modeles}</td></tr><tr><td>Lettres</td><td class="r">${sum.lettres}</td></tr></table><div class="hint">Empreinte SHA-256 : <span class="mono">${hash}</span></div>`);}catch(e){captureAppError(e,"backup.selftest");toast("Test de sauvegarde en échec : "+e.message,true);}
+    try{await Promise.all([hydraterDevis(st.devis),assurerCorbeille()]);const data=buildBackupData(),raw=JSON.stringify(data),copy=JSON.parse(raw),sum=backupSummary(copy),hash=await sha256Text(raw);if(copy.format!=="grille-mission"||sum.devis!==st.devis.length)throw new Error("Le contrôle de cohérence a échoué.");auditGlobal("Test de sauvegarde à blanc réussi",`${Math.round(raw.length/1024)} Ko · SHA-256 ${hash.slice(0,16)}…`,"sauvegarde","");modal("Test de sauvegarde réussi",`<div class="notice vert"><b>Export sérialisé et relu correctement.</b></div><table><tr><td>Clients</td><td class="r">${sum.clients}</td></tr><tr><td>Devis</td><td class="r">${sum.devis}</td></tr><tr><td>Modèles</td><td class="r">${sum.modeles}</td></tr><tr><td>Lettres</td><td class="r">${sum.lettres}</td></tr></table><div class="hint">Empreinte SHA-256 : <span class="mono">${hash}</span></div>`);}catch(e){captureAppError(e,"backup.selftest");toast("Test de sauvegarde en échec : "+e.message,true);}
   },
 
 

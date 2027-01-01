@@ -70,7 +70,7 @@ if("serviceWorker" in navigator && (location.protocol==="https:"||location.hostn
   await detecterCapacites();
   /* v58.1 : Teams branché côté serveur ? (non bloquant) */
   if(typeof teamsVerifier==="function") teamsVerifier().then(p=>{ if(p&&st.view==="devis1") render(); });
-  const [[cab,mod,lm,dev,cli,reg,ys,audit,trash,errors]]=await Promise.all([Promise.all([S.get(K.cab,true),S.get(K.mod,true),S.get(K.lm,true),S.get(K.dev,true),S.get(K.cli,true),S.get(K.reg,true),S.get(K.ys,true),S.get(K.audit,true),S.get(K.trash,true),S.get(K.errors,true)]),modulesReserves]);
+  const [[cab,mod,lm,dev,cli,reg,ys,audit,trash,errors]]=await Promise.all([Promise.all([S.get(K.cab,true),S.get(K.mod,true),S.get(K.lm,true),S.get(K.dev,true),S.get(K.cli,true),S.get(K.reg,true),S.get(K.ys,true),S.get(K.audit,true),Promise.resolve(null),S.get(K.errors,true)]),modulesReserves]);
   try{ if(cab) st.cab={...CAB_DEF,...JSON.parse(cab)}; }catch(e){}
   try{ if(mod) st.modeles=JSON.parse(mod)||[]; st.modeles.forEach(normalizeModelUx); }catch(e){}
   try{ if(lm) st.lettres=JSON.parse(lm)||[]; st.lettres.forEach(normalizeLetterUx); }catch(e){}
@@ -80,7 +80,7 @@ if("serviceWorker" in navigator && (location.protocol==="https:"||location.hostn
   cacheBranding();
   try{ if(ys) st.ys={...st.ys,...JSON.parse(ys)}; }catch(e){}
   try{ if(audit) st.auditLog=JSON.parse(audit)||[]; }catch(e){}
-  try{ if(trash) st.trash=JSON.parse(trash)||[]; }catch(e){}
+  /* v58.37 : corbeille lue à la demande (assurerCorbeille). */
   try{ if(errors) st.errorLog=JSON.parse(errors)||[]; }catch(e){}
   installErrorMonitoring();
   /* v58.36 : journaux d'audit et d'erreurs (écrans d'administration) lus

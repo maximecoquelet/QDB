@@ -636,7 +636,23 @@ async function loadStructuredLogs(){
    sans copie de sauvegarde, et l'indicateur restait au vert. La fonction
    est désormais asynchrone et rend compte de son succès : l'appelant doit
    renoncer à supprimer si elle échoue. */
+/* v58.37 — corbeille lue à la demande (elle peut contenir des dossiers
+   complets) : plus au démarrage. Toute écriture attend sa lecture, pour
+   ne jamais la remplacer par une liste partielle. */
+let CORBEILLE_CHARGEE=false, CORBEILLE_PROMESSE=null;
+function assurerCorbeille(){
+  if(CORBEILLE_CHARGEE) return Promise.resolve(true);
+  if(!CORBEILLE_PROMESSE) CORBEILLE_PROMESSE=(async()=>{
+    const raw=await S.get(K.trash,true);
+    if(raw===undefined) throw new Error("corbeille illisible");
+    let liste=[]; try{ liste=raw?(JSON.parse(raw)||[]):[]; }catch(_){ throw new Error("corbeille illisible"); }
+    st.trash=Array.isArray(liste)?liste:[]; CORBEILLE_CHARGEE=true; return true;
+  })().catch(e=>{ CORBEILLE_PROMESSE=null; throw e; });
+  return CORBEILLE_PROMESSE;
+}
+function corbeilleRemplacee(liste){ st.trash=Array.isArray(liste)?liste:[]; CORBEILLE_CHARGEE=true; CORBEILLE_PROMESSE=null; }
 async function trashPush(type,data,label){
+  try{ await assurerCorbeille(); }catch(e){ toast("Corbeille indisponible ("+e.message+") : rien n'a été supprimé. Réessayez.",true); return false; }
   const avant=Array.isArray(st.trash)?st.trash:[];
   const suivant=[{id:uid(),type,label:label||type,deletedAt:nowISO(),deletedBy:actorName(),data:JSON.parse(JSON.stringify(data))},...avant].slice(0,300);
   st.trash=suivant;
@@ -645,7 +661,7 @@ async function trashPush(type,data,label){
   auditGlobal("Élément placé dans la corbeille",label||type,type,data?.id||"");
   return true;
 }
-function trashSave(){return trackSave(S.set(K.trash,JSON.stringify(st.trash),true));}
+function trashSave(){ if(!CORBEILLE_CHARGEE){ toast("Corbeille non chargée : enregistrement annulé.",true); return Promise.resolve(false); } return trackSave(S.set(K.trash,JSON.stringify(st.trash),true)); }
 function helpTip(text){return `<span class="help-tip" title="${esc(text)}" aria-label="${esc(text)}">?</span>`;}
 function profileOptions(selected="",includeEmpty=true){
   const rows=(SB_PROFILES||[]).filter(p=>p?.email);

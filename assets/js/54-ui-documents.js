@@ -204,6 +204,11 @@ function tiroirDocHTML(d){
     <div class="tiroir-barre">${DOC_TIROIRS.filter(([k])=>k!=="versions"||versions).map(([k,l])=>onglet(k,l)).join("")}<span class="spacer"></span>${actif?`<button class="btn sm ghost" data-doc-tiroir="">Replier</button>`:`<span class="hint">Intitulés, paramètres contractuels et historique des envois</span>`}</div>
     ${actif?`<div class="bd tiroir-corps">${corps}</div>`:""}</div>`;
 }
+function apercuDocumentHTML(d,m){
+  try{ return st.docType==="devis"?devisHTML(d,m):lmHTML(d,m); }
+  catch(e){ if(e?.message!==DOC_EN_CHARGEMENT) throw e;
+    return `<div class="notice" style="margin:24px 0">Chargement du document archivé…</div>`; }
+}
 function tabDoc(d,m){
   const avecLm=hasLettreMission(d);
   if(!avecLm && st.docType==="lm") st.docType="devis";
@@ -222,7 +227,7 @@ function tabDoc(d,m){
   ${isDevisLocked(d)?"":completudeNoticeHTML(d,m,{compact:true})}
   ${tiroirDocHTML(d)}
   ${st.docType==="devis"?syntheseHonorairesHTML(d,m):""}
-  <div id="apercu">${st.docType==="devis"?devisHTML(d,m):lmHTML(d,m)}</div>`;
+  <div id="apercu">${apercuDocumentHTML(d,m)}</div>`;
 }
 
 /* v53.16 : `c` est l’identité à imprimer. Le devis prend celle de
@@ -435,8 +440,16 @@ function devisConditionsFinancieresHTML(d,v){
       ${lignes.map(l=>`<li>${rendu(l)}</li>`).join("\n      ")}
     </ul></div></section>`;
 }
+/* v58.37 : un document archivé pas encore relu ne doit jamais être
+   imprimé, envoyé ou recopié — on lève une erreur explicite. */
+const DOC_EN_CHARGEMENT="Document archivé en cours de chargement.";
+function documentArchive(d,cle){
+  const h=d?.frozenDocs?.[cle];
+  if(h===REPERE_ALLEGE){ demanderDevisComplet(d); throw new Error(DOC_EN_CHARGEMENT); }
+  return h;
+}
 function devisHTML(d,m){
-  if(d?.frozenDocs?.devis) return thawFrozenHTML(d.frozenDocs.devis);
+  if(documentArchive(d,"devis")) return thawFrozenHTML(d.frozenDocs.devis);
   const t=totaux(d,m), v=LMVARS(d,m);
   const corps=m.sections.map(s=>devisSectionHTML(d,m,s,t)).join("");
   const validity=dateFR(addDays(d.dateDevis,d.validite));
@@ -1058,7 +1071,7 @@ function lmContractAnnexesHTML(L,v,opts={}){
   </div>`;
 }
 function lmHTML(d,m){
-  if(d?.frozenDocs?.lm) return thawFrozenHTML(d.frozenDocs.lm);
+  if(documentArchive(d,"lm")) return thawFrozenHTML(d.frozenDocs.lm);
   const L=lettreOf(d); if(!L) return `<div class="doc">Aucune lettre de mission rattachée à ce modèle.</div>`;
   const v=LMVARS(d,m), c=st.cab, t=totaux(d,m);
   /* v47 : une trame ponctuelle (NP 3400, évaluation, situation) ne comporte
