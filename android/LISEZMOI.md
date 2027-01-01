@@ -38,3 +38,7 @@ Le site publie `/.well-known/assetlinks.json`, qui déclare l'empreinte
 SHA-256 de la clé officielle :
 `EA:9E:1A:1E:A4:0E:07:F6:60:FF:81:2A:65:63:CD:9E:9A:D9:5B:D3:65:06:2E:74:CF:C0:F4:A1:8D:D9:54:26`.
 Si la clé change, mettre à jour ce fichier.
+
+## Historique
+
+- 01/01/2027 : secrets de la clé officielle enregistrés dans le dépôt ; première fabrication officielle.
